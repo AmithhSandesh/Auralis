@@ -53,11 +53,13 @@ enum KaraokeText {
 }
 struct LyricsStage: View {
     @ObservedObject var studio: Studio
+    @ObservedObject private var audio = AudioEnvelope.shared
     var index: Int
     var width: CGFloat
     var height: CGFloat
     var lines: [LyricLine]
     var compact = false
+    var animationPhase = 0.0
     var body: some View {
         if lines.indices.contains(index) {
             let current = lines[index]
@@ -75,9 +77,10 @@ struct LyricsStage: View {
                     .multilineTextAlignment(.center).lineSpacing(font * 0.08)
                     .fixedSize(horizontal:false,vertical:true)
                     .frame(width:contentWidth,height:currentHeight,alignment:.center)
-                    .shadow(color:studio.style == "Neon" ? studio.colorA.opacity(0.9) : .black.opacity(0.8),radius:studio.style == "Neon" ? 12 : 5,y:2)
+                    .shadow(color:["Neon","Aurora"].contains(studio.style) ? studio.colorA.opacity(0.9) : .black.opacity(0.8),radius:["Neon","Aurora"].contains(studio.style) ? 10 + (studio.audioActive ? audio.rhythm.pulse*5 : 0) : 5,y:2)
                 context(next,width:contentWidth,height:contextHeight,opacity:0.82)
             }
+            .animation(studio.effectiveMotion == "Still" ? nil : .easeInOut(duration:0.3),value:index)
             .padding(padding).frame(width:width,height:height)
             .background { backdrop }
             .overlay(alignment:.bottom) {
@@ -101,7 +104,9 @@ struct LyricsStage: View {
             .shadow(color:.black.opacity(0.8),radius:4,y:1)
     }
     @ViewBuilder var backdrop: some View {
-        if studio.style == "Glass" {
+        if studio.style == "Aurora" {
+            AuroraBackdrop(first:studio.colorA,second:studio.colorB,phase:animationPhase,energy:studio.audioActive ? audio.rhythm.energy : 0.25,compact:compact)
+        } else if studio.style == "Glass" {
             RoundedRectangle(cornerRadius:compact ? 18 : 28).fill(.ultraThinMaterial)
                 .overlay(RoundedRectangle(cornerRadius:compact ? 18 : 28).fill(.black.opacity(0.28)))
         } else if studio.style == "Neon" {
@@ -134,5 +139,31 @@ struct PlainLyricsStage: View {
         }.frame(width:width,height:height)
             .background(.black.opacity(0.65),in:RoundedRectangle(cornerRadius:compact ? 18 : 28))
             .overlay(RoundedRectangle(cornerRadius:compact ? 18 : 28).stroke(studio.colorB.opacity(0.45),lineWidth:1))
+    }
+}
+
+/// Color moves behind a stable dark reading surface; the text itself never warps.
+struct AuroraBackdrop: View {
+    var first: Color
+    var second: Color
+    var phase: Double
+    var energy: Double
+    var compact: Bool
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            ZStack {
+                Color.black.opacity(0.82)
+                Ellipse().fill(first.opacity(0.48 + energy*0.15))
+                    .frame(width:size.width*0.85,height:size.height*1.5)
+                    .blur(radius:compact ? 24 : 48)
+                    .position(x:size.width*(0.22+sin(phase*2)*0.16),y:size.height*0.25)
+                Ellipse().fill(second.opacity(0.45 + energy*0.15))
+                    .frame(width:size.width*0.8,height:size.height*1.3)
+                    .blur(radius:compact ? 24 : 48)
+                    .position(x:size.width*(0.78+cos(phase*1.7)*0.16),y:size.height*0.85)
+                LinearGradient(colors:[.black.opacity(0.1),.black.opacity(0.55),.black.opacity(0.1)],startPoint:.top,endPoint:.bottom)
+            }.clipShape(RoundedRectangle(cornerRadius:compact ? 18 : 28))
+        }
     }
 }

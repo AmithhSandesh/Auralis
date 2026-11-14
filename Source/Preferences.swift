@@ -28,7 +28,7 @@ struct PreferenceSnapshot: Codable, Equatable {
         p.discoSpeed = clamp(p.discoSpeed,0.5,5,2); p.sensitivity = clamp(p.sensitivity,0.2,3,1)
         p.horizontalMargin = clamp(p.horizontalMargin,0,40,4); p.cornerRadius = clamp(p.cornerRadius,0,60,16)
         if !["Still","Flow","Music","Disco"].contains(p.motion) { p.motion = "Flow" }
-        if !["Karaoke","Neon","Cinema","Glass"].contains(p.style) { p.style = "Karaoke" }
+        if !["Aurora","Karaoke","Neon","Cinema","Glass"].contains(p.style) { p.style = "Karaoke" }
         if !["Accurate","Vivid"].contains(p.paletteStyle) { p.paletteStyle = "Vivid" }
         if !["Music player","System audio"].contains(p.audioSource) { p.audioSource = "Music player" }
         if !["Loudness","Bass"].contains(p.audioResponse) { p.audioResponse = "Loudness" }

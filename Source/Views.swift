@@ -3,12 +3,15 @@ import AppKit
 
 struct AmbientView: View {
     @ObservedObject var studio: Studio
+    @ObservedObject private var audio = AudioEnvelope.shared
     var preview = false
     var displayID = ""
     var body: some View {
         GeometryReader { geo in
             TimelineView(.animation(minimumInterval: studio.animationInterval, paused: !studio.needsFrames)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
+                let rhythm = audio.rhythm
+                let musicPhase = studio.audioActive ? rhythm.phase(at:time)*studio.discoSpeed : time*studio.discoSpeed/3
                 let hasCard = studio.layerEnabled("card",on:displayID) && !studio.track.app.isEmpty
                 let location = studio.location(on:displayID)
                 let lyricBox = LyricLayout.bounds(in:geo.size,preview:preview,card:hasCard,location:CGPoint(x:location.0,y:preview ? 0.4 : location.1))
@@ -21,8 +24,8 @@ struct AmbientView: View {
                 let gradient = LinearGradient(colors: [studio.colorA, studio.colorB, studio.colorA], startPoint: UnitPoint(x: 0.1 + angle, y: 0), endPoint: UnitPoint(x: 0.9 - angle, y: 1))
                 ZStack {
                     Group {
-                    if studio.layerEnabled("lights",on:displayID) && studio.effectiveMotion == "Disco" {
-                        DiscoRibbon(first: studio.colorA, second: studio.colorB, time: time, speed: studio.discoSpeed, thickness: border, glow: blur, brightness: studio.brightness, audioLevel: studio.level, audioActive: studio.audioActive, cornerRadius:studio.cornerRadius, notch:preview ? .zero : ScreenEdge.notch(on:displayID), compact: preview)
+                    if studio.layerEnabled("lights",on:displayID) && ["Disco","Music"].contains(studio.effectiveMotion) {
+                        DiscoRibbon(first: studio.colorA, second: studio.colorB, time: time, speed: studio.discoSpeed, thickness: border, glow: blur, brightness: studio.brightness, audioLevel: studio.level, audioActive: studio.audioActive, rhythm: rhythm, chasePhase: musicPhase, cornerRadius:studio.cornerRadius, notch:preview ? .zero : ScreenEdge.notch(on:displayID), compact: preview)
                     } else if studio.layerEnabled("lights",on:displayID) {
                         // Bright core + near bloom + broad halo, composed on the GPU.
                         // Keep a visible light floor even during quiet passages.
@@ -42,7 +45,7 @@ struct AmbientView: View {
                     }
                     }.padding(preview ? studio.horizontalMargin * 0.4 : studio.horizontalMargin).drawingGroup()
                     if studio.layerEnabled("lyrics",on:displayID) && !studio.track.app.isEmpty, let index = studio.activeIndex, studio.lines.indices.contains(index), !studio.lines[index].text.isEmpty {
-                        LyricsStage(studio:studio,index:index,width:lyricBox.width,height:lyricBox.height,lines:studio.lines,compact:preview)
+                        LyricsStage(studio:studio,index:index,width:lyricBox.width,height:lyricBox.height,lines:studio.lines,compact:preview,animationPhase:studio.effectiveMotion == "Still" ? 0 : (studio.audioActive ? rhythm.phase(at:time) : time*0.08))
                             .gesture(DragGesture(coordinateSpace:.named("overlay")).onChanged { value in if studio.editLayout && !preview { studio.moveLyrics(to:value.location,in:geo.size,on:displayID) } },including:studio.editLayout ? .all : .none)
                             .position(x:lyricBox.midX,y:lyricBox.midY)
                     }
@@ -204,7 +207,7 @@ struct StudioView: View {
                     HStack { Text("macOS Reduce Motion is keeping the lights still.").font(.system(size: 11)).foregroundStyle(.orange); Spacer(); Button("Enable animation in Auralis") { studio.respectReduceMotion = false } }
                 }
                 if studio.motion == "Disco" {
-                    Text("Fast color chases and rising/falling edge bars. Album artwork supplies the palette; optional audio increases the pulse.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Orbiting light trails and rising/falling waves follow live audio energy and detected rhythmic activity. Enable audio for automatic fast/slow response.").font(.system(size: 11)).foregroundStyle(.secondary)
                     HStack {
                         Text("Flow speed").font(.system(size: 12)).frame(width: 95, alignment: .leading)
                         Slider(value: $studio.discoSpeed, in: 0.5...5).tint(studio.colorB)
@@ -228,7 +231,7 @@ struct StudioView: View {
                 HStack { Text("Sensitivity").font(.system(size:12)); Slider(value:$studio.sensitivity,in:0.2...3).tint(studio.colorB) }
                 HStack { VStack(alignment: .leading, spacing: 5) { Text(studio.audioStatus).font(.system(size: 11)); Text("Optional system audio permission. Audio is measured live and never saved.").font(.system(size: 10)).foregroundStyle(.secondary) }; Spacer(); Button(studio.audioRequested ? "Disable audio" : "Enable audio") { studio.toggleAudio() }.disabled(studio.audioBusy) }
                 if studio.audioActive { AudioLevelView() }
-                if studio.effectiveMotion == "Music" && !studio.audioActive { Text("Enable audio for real music response. Until then, the vivid glow flows gently.").font(.system(size: 10)).foregroundStyle(.orange) }
+                if ["Music","Disco"].contains(studio.effectiveMotion) && !studio.audioActive { Text("Enable audio for automatic fast/slow response. Until then, lighting is a decorative animation.").font(.system(size: 10)).foregroundStyle(.orange) }
             }
             displayControls
         }
@@ -237,8 +240,8 @@ struct StudioView: View {
         VStack(spacing: 16) {
             panel("Lyrics") {
                 Toggle("Show desktop lyrics", isOn: $studio.lyrics).toggleStyle(.switch)
-                Picker("Display style", selection: $studio.style) { ForEach(["Karaoke", "Neon", "Cinema", "Glass"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
-                Text("Complete lines, naturally wrapped. Real word timestamps highlight the words inside each full line.").font(.system(size: 10)).foregroundStyle(.secondary)
+                Picker("Display style", selection: $studio.style) { ForEach(["Aurora", "Karaoke", "Neon", "Cinema", "Glass"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
+                Text("Aurora floats artwork colors behind complete, readable lines. Real word timestamps highlight words when available.").font(.system(size: 10)).foregroundStyle(.secondary)
                 slider("Text size", value: $studio.fontSize, range: 22...64, suffix: " pt")
                 HStack { Text("Position").font(.system(size: 12)).frame(width: 95, alignment: .leading); Slider(value: $studio.vertical, in: 0.25...0.7).tint(studio.colorA); Text("\(Int(studio.vertical * 100))%").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing) }
                 HStack { ColorPicker("Lyrics", selection: $studio.lyricColor, supportsOpacity: false); Spacer(minLength: 40); ColorPicker("Highlight", selection: $studio.highlight, supportsOpacity: false) }.font(.system(size: 12))
@@ -283,7 +286,7 @@ struct StudioView: View {
             }
             panel("Connection") {
                 Text(studio.connection).font(.system(size: 12)).textSelection(.enabled)
-                Text("Open Spotify or Apple Music and play a song. Allow Automation when macOS asks. When both apps are open, the playing app takes priority; Spotify wins if both are playing.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Open Spotify or Apple Music and play a song. Allow Automation when macOS asks. The playing app takes priority. If both play, the foreground player takes over; otherwise Auralis keeps its current player.").font(.system(size: 11)).foregroundStyle(.secondary)
                 HStack { Button("Automation settings") { openPrivacy("Privacy_Automation") }; Button("Screen & audio settings") { openPrivacy("Privacy_ScreenCapture") } }
             }
             displayControls
@@ -298,7 +301,7 @@ struct StudioView: View {
                 Text("Original software inspired by the publicly described features of Lumn and Verci. Not affiliated with either developer. No copied binaries, artwork, license checks or private services.").font(.system(size: 11)).foregroundStyle(.secondary)
             }
             panel("What to expect") {
-                Text("• No subscription, activation or account.\n• Supports Apple silicon Macs with macOS 14 or later.\n• Spotify and Music use macOS Automation.\n• Audio-reactive glow uses ScreenCaptureKit with your permission.\n• Automatic LRCLIB search with lyrics.ovh fallback; saved lyrics work offline.\n• Real word timing is used from online Lyricsfile data or enhanced imports when available.\n• Full-line Karaoke, Neon, Cinema and Glass presentations.\n• Secure lock-screen overlays are not supported.").font(.system(size: 12)).lineSpacing(7)
+                Text("• No subscription, activation or account.\n• Supports Apple silicon Macs with macOS 14 or later.\n• Spotify and Music use macOS Automation.\n• Audio-reactive glow uses ScreenCaptureKit with your permission.\n• Automatic LRCLIB search with lyrics.ovh fallback; saved lyrics work offline.\n• Real word timing is used from online Lyricsfile data or enhanced imports when available.\n• Full-line Aurora, Karaoke, Neon, Cinema and Glass presentations.\n• Secure lock-screen overlays are not supported.").font(.system(size: 12)).lineSpacing(7)
             }
             panel("Privacy") {
                 Text("No telemetry. No microphone. No audio recording. Album artwork is retrieved from the URL provided by Spotify or locally from Music. Lyric lookups send track metadata to LRCLIB and, when needed, lyrics.ovh. Preferences and lyrics stay in your Mac user account. Audio capture receives only audio buffers; no screen images are processed or saved.").font(.system(size: 11)).foregroundStyle(.secondary).lineSpacing(4)

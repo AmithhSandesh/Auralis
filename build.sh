@@ -2,7 +2,7 @@
 set -eu
 cd "${0:A:h}"
 ROOT="$PWD"
-BUILD_ROOT="${AURALIS_BUILD_ROOT:-${TMPDIR:-/tmp}/auralis-build-2.1}"
+BUILD_ROOT="${AURALIS_BUILD_ROOT:-${TMPDIR:-/tmp}/auralis-build-2.2}"
 CACHE="${AURALIS_BUILD_CACHE:-${TMPDIR:-/tmp}/auralis-module-cache}"
 mkdir -p "$BUILD_ROOT/Input" "$BUILD_ROOT/Libs" "$CACHE"
 ditto --norsrc --noextattr "$ROOT/Source" "$BUILD_ROOT/Input/Source"

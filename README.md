@@ -1,8 +1,22 @@
-# Auralis 2.1 — moving Disco and complete lyrics
+# Auralis 2.2 — rhythm orbits and Aurora lyrics
 
 A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later. This update fixes the reproducible audit findings and adds setup diagnostics, preset management, recording selection, real online word-data support, audio improvements and Mac integration controls.
 
-## New in 2.1
+## New in 2.2
+
+- Orbiting comet trails, bright cores and rising/falling waves follow the artwork palette.
+- With **Lighting → Enable audio**, local audio energy and detected musical onsets drive animation speed: frequent hits increase orbit speed, sparse passages settle down. Continuous loudness alone is not treated as a fast beat. This is a rhythm/activity follower, not a guaranteed BPM estimator.
+- Music and Disco both support this live response. Without capture they show a decorative animation. Choose **Music player only** to follow the selected Apple Music or Spotify app; macOS permission is required. Your audio opt-in is remembered across launches. Audio is processed locally, never recorded or uploaded.
+- **Lyrics → Aurora** adds slowly drifting artwork-color clouds behind a dark, stable reading surface. The Disco preset selects Aurora. Full lines and real word highlights remain intact.
+- Both desktop Apple Music and Spotify are supported. A playing player wins over a paused player. If both play, the foreground player wins; otherwise the existing player remains selected. Spotify's duration conversion, artwork URL and player ID are retained. Spotify was not installed for live verification; player-selection fixtures cover both paths.
+
+### Recommended setup
+
+Choose **Lighting → Disco**, then **Enable audio**, keep **Music player only**, and approve the macOS capture permission yourself. If the colors are static because of Reduce Motion, use the explicit **Enable animation in Auralis** button. Select **Lyrics → Aurora**. The speed slider multiplies the automatic response. Brightness, glow and sensitivity stay adjustable. Not all music has clear onsets; ambient or sustained passages intentionally use gentle motion.
+
+The 2.2 UI check also found and corrected a pre-existing music-reader threading defect. Music scripting now runs on its required main thread; metadata/artwork requests use a two-second Apple-event timeout.
+
+## Previous 2.1 improvements
 
 - Fast flowing color chases and rising/falling bars on all four edges, using the song artwork palette. Disco selects vivid colors and a 2× default speed; speed adjusts from 0.5× to 5×.
 - Complete lyric lines with measured wrapping and full canonical text, even when word timing is incomplete. Previous/current/next lines stay clear of the player card.
@@ -13,7 +27,7 @@ A native, subscription-free music companion for Apple silicon Macs with macOS 14
 ## Install / update
 
 1. Quit older copies of Auralis using its menu-bar icon or Command-Q in its window.
-2. Open **Auralis-2.1-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
+2. Open **Auralis-2.2-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
 3. Open the copy in Applications. Visit **Setup** to check player, Automation, lyrics and optional audio response.
 4. Open desktop Apple Music or Spotify and play a song. Allow Automation when macOS asks.
 5. Audio capture is optional. Enable it only if you want real audio-reactive lighting, and approve the system permission yourself.

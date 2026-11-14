@@ -58,7 +58,7 @@ struct Track: Equatable {
     @Published var searching = false
     @Published var searchStatus = ""
     @Published var automationDenied = false
-    @Published var audioRequested = false
+    @Published var audioRequested = false { didSet { if !isRestoring { defaults.set(audioRequested,forKey:"audioRequested") }; scheduleAudioReconcile() } }
     var songOffsets: [String:Double] = [:]
     var shortcutsChanged: (() -> Void)?
     var audioTask: Task<Void,Never>?
@@ -119,7 +119,8 @@ struct Track: Equatable {
     var demoStart = Date()
     var assertion: IOPMAssertionID = 0
     let meter = AudioMeter()
-    let scriptQueue = DispatchQueue(label: "Auralis.MusicControl")
+    // NSAppleScript is a main-thread-only Foundation API.
+    let scriptQueue = DispatchQueue.main
     let lyricsClient: LyricsClient
     var nextRetry = Date.distantFuture
     var failureCount = 0
@@ -161,10 +162,12 @@ struct Track: Equatable {
             restored.write(to:defaults); defaults.set(1,forKey:"lyricsLayoutVersion")
         }
         restore(restored)
+        audioRequested = defaults.bool(forKey:"audioRequested")
         scenes = defaults.data(forKey:"scenes.v2").flatMap { try? JSONDecoder().decode([SavedScene].self,from:$0) } ?? []
         lyricChoices = defaults.data(forKey:"lyricChoices.v2").flatMap { try? JSONDecoder().decode([String:LyricsRecord].self,from:$0) } ?? [:]
         selectedTab = setupComplete ? "Lighting" : "Setup"
         meter.onLevel = { value in AudioEnvelope.shared.level = value }
+        meter.onRhythm = { frame in AudioEnvelope.shared.rhythm = frame }
         meter.onError = { [weak self] message in
             guard let self else { return }
             self.audioActive = false; self.currentAudioTarget = nil; self.audioStatus = message
@@ -190,8 +193,11 @@ struct Track: Equatable {
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         let apps = [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")].filter { running.contains($0.0) }
         guard !apps.isEmpty else { polling = false; nextPlayerPoll = Date().addingTimeInterval(3); setTrack(Track()); if connection != "Open Spotify or Music to connect" { connection = "Open Spotify or Music to connect" }; return }
+        let currentPlayer = track.app
+        let frontmostID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let frontmostPlayer = frontmostID == "com.spotify.client" ? "Spotify" : frontmostID == "com.apple.Music" ? "Music" : nil
         scriptQueue.async {
-            var chosen: Track?; var errors: [String] = []
+            var candidates: [Track] = []; var errors: [String] = []
             for (identifier, name) in apps {
                 let source = """
                 tell application id "\(identifier)"
@@ -207,13 +213,13 @@ struct Track: Equatable {
                 end tell
                 """
                 var error: NSDictionary?
-                let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+                let result = NSAppleScript(source: "with timeout of 2 seconds\n" + source + "\nend timeout")?.executeAndReturnError(&error)
                 if let error { errors.append("\(name): \(error[NSAppleScript.errorMessage] ?? "Automation permission needed")"); continue }
                 guard let r = result, r.numberOfItems == 8 else { continue }
                 let track = Track(title: r.atIndex(1)?.stringValue ?? "Unknown", artist: r.atIndex(2)?.stringValue ?? "", album: r.atIndex(3)?.stringValue ?? "", duration: (r.atIndex(4)?.doubleValue ?? 0) / (name == "Spotify" ? 1000 : 1), position: r.atIndex(5)?.doubleValue ?? 0, playing: r.atIndex(6)?.booleanValue ?? false, app: name, art: r.atIndex(7)?.stringValue ?? "", identifier: r.atIndex(8)?.stringValue ?? "")
-                if chosen == nil || track.playing { chosen = track }
-                if track.playing { break }
+                candidates.append(track)
             }
+            let chosen = PlayerSelection.choose(candidates,current:currentPlayer,frontmost:frontmostPlayer)
             DispatchQueue.main.async {
                 self.polling = false
                 self.nextPlayerPoll = Date().addingTimeInterval(chosen?.playing == true ? 0.7 : 2)
@@ -340,7 +346,7 @@ struct Track: Equatable {
             scriptQueue.async {
                 var error: NSDictionary?
                 let script = "tell application id \"com.apple.Music\"\ntry\nreturn raw data of artwork 1 of current track\nend try\nend tell"
-                let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
+                let result = NSAppleScript(source: "with timeout of 2 seconds\n" + script + "\nend timeout")?.executeAndReturnError(&error)
                 let data = result?.data
                 DispatchQueue.main.async {
                     guard self.track.key == key, let data, let image = NSImage(data: data) else { return }
@@ -391,5 +397,5 @@ struct Track: Equatable {
         if needed && assertion == 0 { IOPMAssertionCreateWithName(kIOPMAssertionTypeNoDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Auralis is displaying music" as CFString, &assertion) }
         else if !needed && assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 }
     }
-    func shutdown() { initializedServices = false; timer?.invalidate(); task?.cancel(); artworkTask?.cancel(); paletteTask?.cancel(); noticeTask?.cancel(); searchTask?.cancel(); audioTask?.cancel(); audioRequested = false; Task { await meter.stop() }; if assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 } }
+    func shutdown() { initializedServices = false; timer?.invalidate(); task?.cancel(); artworkTask?.cancel(); paletteTask?.cancel(); noticeTask?.cancel(); searchTask?.cancel(); audioTask?.cancel(); Task { await meter.stop() }; if assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 } }
 }

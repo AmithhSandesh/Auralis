@@ -8,6 +8,7 @@ import QuartzCore
 @MainActor final class AudioEnvelope: ObservableObject {
     static let shared = AudioEnvelope()
     @Published var level = 0.0
+    @Published var rhythm = RhythmFrame()
 }
 struct AudioDSP {
     var smoothed = 0.0
@@ -41,9 +42,11 @@ struct AudioDSP {
 final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     @MainActor var stream: SCStream?
     @MainActor var onLevel: ((Double) -> Void)?
+    @MainActor var onRhythm: ((RhythmFrame) -> Void)?
     @MainActor var onError: ((String) -> Void)?
     private let queue = DispatchQueue(label:"Auralis.Audio")
     private var dsp = AudioDSP()
+    private var rhythm = RhythmFollower()
     private var lastPublished = 0.0
     private var useBass = false
     private var sensitivity = 1.0
@@ -64,18 +67,18 @@ final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked S
         config.sampleRate = 48000; config.channelCount = 2
         let capture = SCStream(filter:filter,configuration:config,delegate:self)
         try capture.addStreamOutput(self,type:.audio,sampleHandlerQueue:queue)
-        queue.async { self.dsp = AudioDSP(); self.lastPublished = 0 }
+        queue.async { self.dsp = AudioDSP(); self.rhythm = RhythmFollower(); self.lastPublished = 0 }
         try await capture.startCapture()
         stream = capture
     }
     @MainActor func stop() async {
         let previous = stream; stream = nil
-        try? await previous?.stopCapture(); onLevel?(0)
+        try? await previous?.stopCapture(); onLevel?(0); onRhythm?(RhythmFrame())
     }
     func stream(_ stream: SCStream,didStopWithError error: Error) {
         DispatchQueue.main.async {
             guard self.stream === stream else { return }
-            self.stream = nil; self.onLevel?(0); self.onError?(error.localizedDescription)
+            self.stream = nil; self.onLevel?(0); self.onRhythm?(RhythmFrame()); self.onError?(error.localizedDescription)
         }
     }
     func stream(_ stream: SCStream,didOutputSampleBuffer buffer: CMSampleBuffer,of type: SCStreamOutputType) {
@@ -93,11 +96,14 @@ final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked S
             else { channels[channel] = Array(UnsafeBufferPointer(start:data[channel],count:frames)) }
         }
         let level = dsp.measure(channels,sampleRate:format.sampleRate,bass:useBass,sensitivity:sensitivity,duration:Double(frames)/format.sampleRate)
+        let rawEnergy = min(1,AudioDSP.rms(channels)*5*sensitivity)
+        var rhythmFrame = rhythm.update(energy:rawEnergy,duration:Double(frames)/format.sampleRate)
+        rhythmFrame.timestamp = Date.timeIntervalSinceReferenceDate
         let now = CACurrentMediaTime()
         guard now - lastPublished >= 1.0 / 30 else { return }; lastPublished = now
         DispatchQueue.main.async { [weak self] in
             guard let self, self.stream === stream else { return }
-            self.onLevel?(level)
+            self.onLevel?(level); self.onRhythm?(rhythmFrame)
         }
     }
 }

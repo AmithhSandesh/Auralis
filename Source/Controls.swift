@@ -131,7 +131,13 @@ extension StudioView {
 }
 struct AudioLevelView: View {
     @ObservedObject var envelope = AudioEnvelope.shared
-    var body: some View { ProgressView(value:envelope.level).tint(.cyan) }
+    var body: some View {
+        VStack(alignment:.leading,spacing:6) {
+            ProgressView(value:envelope.level).tint(.cyan)
+            Text("Live energy · \(envelope.rhythm.activity > 0.5 ? "Driving rhythm" : "Gentle flow") · \(String(format:"%.1f",envelope.rhythm.rate))× orbit")
+                .font(.system(size:10)).foregroundStyle(.secondary)
+        }
+    }
 }
 struct QuickControls: View {
     @ObservedObject var studio = Studio.shared
