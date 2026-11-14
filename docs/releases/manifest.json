@@ -124,5 +124,22 @@
         "sha256": "3fb828e25170d0f88a8d0095e002ac752d53fe800d45617c2e9fe2f8c45a102c"
       }
     ]
+  },
+  {
+    "version": "2.3.1",
+    "title": "Functional audit fixes",
+    "commit": "f5bf08d0a03d2ce91744548da7c0c9548b4f843d",
+    "artifacts": [
+      {
+        "name": "Auralis-2.3.1-AppleSilicon.dmg",
+        "bytes": 1642461,
+        "sha256": "52a2f50916aad58a2913749be37106072b732ba01d0bef04b5634003201248d0"
+      },
+      {
+        "name": "Auralis-2.3.1-Source.zip",
+        "bytes": 433970,
+        "sha256": "0e91074d8bc7dc8633d708ae1aa76ea7f6ace858ad563d77c6c63fcba70cde93"
+      }
+    ]
   }
 ]
