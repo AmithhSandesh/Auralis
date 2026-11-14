@@ -77,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys = HotKeys(); Studio.shared.shortcutsChanged = { [weak self] in self?.hotKeys?.configure() }
         if CommandLine.arguments.contains("--preview") { Studio.shared.toggleDemo() }
     }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // An active, visible app confirms the display is awake even if a wake notification was missed.
+        Studio.shared.systemSleeping = false; Studio.shared.refreshSystemState(); Studio.shared.scheduleAudioReconcile()
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification:Notification) { hotKeys?.stop(); Studio.shared.shutdown() }
 }
@@ -84,7 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @ObservedObject var studio = Studio.shared
     init() {
-        if CommandLine.arguments.contains("--self-test") { Self.runTests(); LyricsTests.runMatching(); RegressionTests.run(); PresentationTests.run(); RhythmTests.run(); exit(0) }
+        if CommandLine.arguments.contains("--self-test") { Self.runTests(); LyricsTests.runMatching(); RegressionTests.run(); PresentationTests.run(); RhythmTests.run(); CaptureTests.runBridge(); exit(0) }
+        if CommandLine.arguments.contains("--capture-tests") {
+            Task { @MainActor in await CaptureTests.run(); exit(0) }; dispatchMain()
+        }
         if CommandLine.arguments.contains("--lookup-tests") {
             Task.detached { await LyricsTests.runNetworkFixtures(); exit(0) }; dispatchMain()
         }

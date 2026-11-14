@@ -76,11 +76,30 @@ import IOKit.ps
     var desiredAudioTarget: String? {
         audioSource == "System audio" ? nil : track.app == "Music" ? "com.apple.Music" : track.app == "Spotify" ? "com.spotify.client" : nil
     }
-    var audioCanRun: Bool { audioRequested && shouldShow && lights && (effectiveMotion == "Music" || effectiveMotion == "Disco") && track.playing && !demo && (audioSource == "System audio" || ["Music","Spotify"].contains(track.app)) }
+    var audioSuspensionReason: String? {
+        if !enabled { return "Visuals are paused" }
+        if locked { return "Screen is locked" }
+        if systemSleeping { return "Display is sleeping" }
+        if presentationMode { return "Presentation mode is hiding visuals" }
+        if automaticQuiet { return "Full-screen/app exclusion is hiding visuals · Check Settings" }
+        if !lights { return "Edge lighting is switched off" }
+        if respectReduceMotion && reduceMotion { return "Reduce Motion is keeping lights still · Enable animation" }
+        if !["Music","Disco"].contains(effectiveMotion) { return "Select Music or Disco animation" }
+        if demo { return "Exit preview to follow your music player" }
+        if !track.playing { return "Waiting for your music player to start playback" }
+        if audioSource != "System audio" && !["Music","Spotify"].contains(track.app) { return "Open the desktop Music or Spotify app" }
+        return nil
+    }
+    var audioCanRun: Bool { audioRequested && audioSuspensionReason == nil }
     func reconcileIfNeeded() {
         meter.configure(bass:audioResponse == "Bass",sensitivity:sensitivity)
-        let target = desiredAudioTarget ?? "system"
-        if !audioBusy && ((audioActive && (!audioCanRun || currentAudioTarget != target)) || (!audioActive && audioCanRun && Date() >= audioRetry)) { scheduleAudioReconcile() }
+        if !audioBusy { scheduleAudioReconcile() }
+    }
+    func retryAudio() {
+        audioRetry = .distantPast
+        if audioActive { currentAudioTarget = "restart" }
+        if !audioRequested { audioRequested = true }
+        scheduleAudioReconcile()
     }
     func scheduleAudioReconcile() {
         guard !isRestoring, initializedServices, !audioBusy else { return }
@@ -88,25 +107,47 @@ import IOKit.ps
         let transition = (audioActive && (!audioCanRun || currentAudioTarget != target)) || (!audioActive && audioCanRun && Date() >= audioRetry)
         if !transition {
             if !audioCanRun {
-                let message = audioRequested ? "Audio armed · Suspended while inactive, paused or hidden" : "Audio capture is off"
-                if audioStatus != message { audioStatus = message }
+                audioStatus = audioRequested ? "Audio waiting · \(audioSuspensionReason ?? "Waiting for capture")" : "Audio capture is off"
+            } else if audioActive {
+                if lastAudioSample < audioStartedAt && Date().timeIntervalSince(audioStartedAt) > 4 {
+                    audioStatus = "Capture connected but no audio buffers arrived · Try Retry audio or All system audio"
+                } else if level < 0.005 {
+                    audioStatus = "Capture connected · Waiting for sound from \(audioSource == "System audio" ? "system audio" : track.app)"
+                } else { audioStatus = "Live music response · \(audioSource == "System audio" ? "system audio" : track.app)" }
             }
             return
         }
-        audioTask?.cancel()
+        // Reserve synchronously: repeated polls/settings changes cannot launch overlapping starts.
+        audioBusy = true
+        audioStatus = audioActive ? "Updating audio capture…" : "Starting audio · Check for a macOS permission prompt"
         audioTask = Task { [weak self] in
-            await Task.yield(); guard let self, !Task.isCancelled else { return }
-            self.audioBusy = true
-            defer { self.audioBusy = false }
-            let target = self.desiredAudioTarget ?? "system"
-            if self.audioActive && (!self.audioCanRun || self.currentAudioTarget != target) { await self.meter.stop(); self.audioActive = false; self.currentAudioTarget = nil }
-            guard self.audioCanRun else { self.audioStatus = self.audioRequested ? "Audio armed · Suspended while inactive, paused or hidden" : "Audio capture is off"; return }
+            guard let self else { return }
+            defer {
+                self.audioBusy = false
+                // Reconcile state that changed while a permission dialog/start/stop was awaiting.
+                DispatchQueue.main.async { [weak self] in self?.scheduleAudioReconcile() }
+            }
+            if self.audioActive && (!self.audioCanRun || self.currentAudioTarget != (self.desiredAudioTarget ?? "system")) {
+                await self.meter.stop(); self.audioActive = false; self.currentAudioTarget = nil
+            }
+            guard self.audioCanRun else { return }
             if !self.audioActive && Date() >= self.audioRetry {
+                let requestedTarget = self.desiredAudioTarget ?? "system"
                 do {
                     try await self.meter.start(bundleID:self.desiredAudioTarget)
-                    if !self.audioCanRun { await self.meter.stop(); return }
-                    self.audioActive = true; self.currentAudioTarget = target; self.audioStatus = self.audioSource == "System audio" ? "Measuring system audio" : "Measuring \(self.track.app) only"
-                } catch { self.audioActive = false; self.audioRetry = Date().addingTimeInterval(15); self.audioStatus = "Audio: \(error.localizedDescription)" }
+                    if !self.audioCanRun || requestedTarget != (self.desiredAudioTarget ?? "system") {
+                        await self.meter.stop(); return
+                    }
+                    self.audioActive = true; self.currentAudioTarget = requestedTarget
+                    self.audioStartedAt = Date(); self.lastAudioSample = .distantPast
+                    self.audioStatus = "Audio connected · Waiting for the first samples"
+                } catch {
+                    self.audioActive = false; self.currentAudioTarget = nil
+                    // Permission/start failures require an explicit retry, not a 15-second prompt loop.
+                    self.audioRetry = .distantFuture
+                    let failure = error as NSError
+                    self.audioStatus = "Audio unavailable: \(failure.localizedDescription) (\(failure.domain) \(failure.code)). Check capture permission, then Retry audio."
+                }
             }
         }
     }

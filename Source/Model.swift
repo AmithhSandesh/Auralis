@@ -66,6 +66,8 @@ struct Track: Equatable {
     var currentAudioTarget: String?
     var previousAudioLevel = 0.0
     var audioRetry = Date.distantPast
+    var lastAudioSample = Date.distantPast
+    var audioStartedAt = Date.distantPast
     var initializedServices = false
     var trackChangedAt = Date()
     var lyricChoices: [String:LyricsRecord] = [:]
@@ -118,9 +120,9 @@ struct Track: Equatable {
     var anchorPosition = 0.0
     var demoStart = Date()
     var assertion: IOPMAssertionID = 0
-    let meter = AudioMeter()
-    // NSAppleScript is a main-thread-only Foundation API.
-    let scriptQueue = DispatchQueue.main
+    let meter: AudioMeter
+    // Only the separate helper process owns NSAppleScript.
+    let scriptQueue = DispatchQueue(label:"Auralis.MusicHelper")
     let lyricsClient: LyricsClient
     var nextRetry = Date.distantFuture
     var failureCount = 0
@@ -154,8 +156,8 @@ struct Track: Equatable {
         let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         return cacheURL.appendingPathComponent(digest + ".lrc")
     }
-    init(defaults: UserDefaults = .standard, client: LyricsClient = LyricsClient(), cacheDirectory: URL? = nil) {
-        self.defaults = defaults; self.lyricsClient = client; self.cacheOverride = cacheDirectory
+    init(defaults: UserDefaults = .standard, client: LyricsClient = LyricsClient(), cacheDirectory: URL? = nil, audioMeter: AudioMeter? = nil) {
+        self.defaults = defaults; self.lyricsClient = client; self.cacheOverride = cacheDirectory; self.meter = audioMeter ?? AudioMeter()
         var restored = PreferenceSnapshot.load(from:defaults)
         if defaults.integer(forKey:"lyricsLayoutVersion") < 1 {
             restored.style = "Karaoke"; restored.discoSpeed = max(2,restored.discoSpeed)
@@ -168,10 +170,11 @@ struct Track: Equatable {
         selectedTab = setupComplete ? "Lighting" : "Setup"
         meter.onLevel = { value in AudioEnvelope.shared.level = value }
         meter.onRhythm = { frame in AudioEnvelope.shared.rhythm = frame }
+        meter.onSamples = { [weak self] in self?.lastAudioSample = Date() }
         meter.onError = { [weak self] message in
             guard let self else { return }
             self.audioActive = false; self.currentAudioTarget = nil; self.audioStatus = message
-            if self.audioRequested { self.audioRetry = Date().addingTimeInterval(15) }
+            if self.audioRequested { self.audioRetry = .distantFuture }
         }
         isRestoring = false
     }
@@ -212,10 +215,10 @@ struct Track: Equatable {
                     return {name of t, artist of t, album of t, duration of t, player position, (player state is playing), artURL, trackID}
                 end tell
                 """
-                var error: NSDictionary?
-                let result = NSAppleScript(source: "with timeout of 2 seconds\n" + source + "\nend timeout")?.executeAndReturnError(&error)
-                if let error { errors.append("\(name): \(error[NSAppleScript.errorMessage] ?? "Automation permission needed")"); continue }
-                guard let r = result, r.numberOfItems == 8 else { continue }
+                let result = AutomationBridge.execute(source)
+                if let error = result.error { errors.append("\(name): \(error)"); continue }
+                let r = result
+                guard r.numberOfItems == 8 else { continue }
                 let track = Track(title: r.atIndex(1)?.stringValue ?? "Unknown", artist: r.atIndex(2)?.stringValue ?? "", album: r.atIndex(3)?.stringValue ?? "", duration: (r.atIndex(4)?.doubleValue ?? 0) / (name == "Spotify" ? 1000 : 1), position: r.atIndex(5)?.doubleValue ?? 0, playing: r.atIndex(6)?.booleanValue ?? false, app: name, art: r.atIndex(7)?.stringValue ?? "", identifier: r.atIndex(8)?.stringValue ?? "")
                 candidates.append(track)
             }
@@ -249,7 +252,7 @@ struct Track: Equatable {
     func command(_ action: String) {
         guard !demo, ["playpause", "next track", "previous track"].contains(action), !track.app.isEmpty else { return }
         let app = track.app
-        scriptQueue.async { var error: NSDictionary?; _ = NSAppleScript(source: "tell application \"\(app)\" to \(action)")?.executeAndReturnError(&error) }
+        scriptQueue.async { _ = AutomationBridge.execute("tell application \"\(app)\" to \(action)") }
     }
     func loadLyrics(force: Bool = false) {
         guard !track.app.isEmpty, !demo else { return }
@@ -344,10 +347,9 @@ struct Track: Equatable {
         } else if new.app == "Music" {
             let key = new.key
             scriptQueue.async {
-                var error: NSDictionary?
                 let script = "tell application id \"com.apple.Music\"\ntry\nreturn raw data of artwork 1 of current track\nend try\nend tell"
-                let result = NSAppleScript(source: "with timeout of 2 seconds\n" + script + "\nend timeout")?.executeAndReturnError(&error)
-                let data = result?.data
+                let result = AutomationBridge.execute(script,artwork:true)
+                let data = result.data
                 DispatchQueue.main.async {
                     guard self.track.key == key, let data, let image = NSImage(data: data) else { return }
                     self.artwork = image; self.extractPalette()
@@ -377,6 +379,7 @@ struct Track: Equatable {
         }
     }
     func toggleAudio() {
+        audioRetry = .distantPast
         audioRequested.toggle()
         if audioRequested && motion != "Disco" { motion = "Music" }
         scheduleAudioReconcile()

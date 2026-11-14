@@ -39,11 +39,13 @@ struct AudioDSP {
     }
 }
 // Stream ownership/callback delivery is confined to main; DSP state to the serial audio queue.
-final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     @MainActor var stream: SCStream?
+    @MainActor private var processTap: ProcessAudioTap?
     @MainActor var onLevel: ((Double) -> Void)?
     @MainActor var onRhythm: ((RhythmFrame) -> Void)?
     @MainActor var onError: ((String) -> Void)?
+    @MainActor var onSamples: (() -> Void)?
     private let queue = DispatchQueue(label:"Auralis.Audio")
     private var dsp = AudioDSP()
     private var rhythm = RhythmFollower()
@@ -52,7 +54,15 @@ final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked S
     private var sensitivity = 1.0
     func configure(bass: Bool, sensitivity: Double) { queue.async { self.useBass = bass; self.sensitivity = sensitivity } }
     @MainActor func start(bundleID: String?) async throws {
-        guard stream == nil else { return }
+        guard stream == nil, processTap == nil else { return }
+        if #available(macOS 14.2, *) {
+            let tap = ProcessAudioTap()
+            queue.sync { self.dsp = AudioDSP(); self.rhythm = RhythmFollower(); self.lastPublished = 0 }
+            try tap.start(bundleID:bundleID,queue:queue) { [weak self] channels,rate in
+                self?.process(channels,sampleRate:rate,isCurrent:{ meter in meter.processTap === tap })
+            }
+            processTap = tap; return
+        }
         let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
         guard let display = content.displays.first else { throw NSError(domain:"Auralis",code:1,userInfo:[NSLocalizedDescriptionKey:"No display is available for audio capture."]) }
         let filter: SCContentFilter
@@ -63,22 +73,27 @@ final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked S
         } else { filter = SCContentFilter(display:display,excludingWindows:[]) }
         let config = SCStreamConfiguration()
         config.width = 2; config.height = 2; config.minimumFrameInterval = CMTime(value:1,timescale:1)
+        config.queueDepth = 3; config.showsCursor = false
         config.capturesAudio = true; config.excludesCurrentProcessAudio = true
         config.sampleRate = 48000; config.channelCount = 2
         let capture = SCStream(filter:filter,configuration:config,delegate:self)
         try capture.addStreamOutput(self,type:.audio,sampleHandlerQueue:queue)
+        // Register a tiny, discarded screen output so the display stream has a consumer.
+        try capture.addStreamOutput(self,type:.screen,sampleHandlerQueue:queue)
         queue.async { self.dsp = AudioDSP(); self.rhythm = RhythmFollower(); self.lastPublished = 0 }
-        try await capture.startCapture()
         stream = capture
+        do { try await capture.startCapture() }
+        catch { if stream === capture { stream = nil }; throw error }
     }
     @MainActor func stop() async {
+        if #available(macOS 14.2, *), let processTap { self.processTap = nil; processTap.stop() }
         let previous = stream; stream = nil
         try? await previous?.stopCapture(); onLevel?(0); onRhythm?(RhythmFrame())
     }
     func stream(_ stream: SCStream,didStopWithError error: Error) {
         DispatchQueue.main.async {
             guard self.stream === stream else { return }
-            self.stream = nil; self.onLevel?(0); self.onRhythm?(RhythmFrame()); self.onError?(error.localizedDescription)
+            self.stream = nil; self.onLevel?(0); self.onRhythm?(RhythmFrame()); self.onError?("\(error.localizedDescription) (\((error as NSError).domain) \((error as NSError).code))")
         }
     }
     func stream(_ stream: SCStream,didOutputSampleBuffer buffer: CMSampleBuffer,of type: SCStreamOutputType) {
@@ -95,15 +110,20 @@ final class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked S
             if format.isInterleaved { channels[channel] = (0..<frames).map { data[0][$0 * channelCount + channel] } }
             else { channels[channel] = Array(UnsafeBufferPointer(start:data[channel],count:frames)) }
         }
-        let level = dsp.measure(channels,sampleRate:format.sampleRate,bass:useBass,sensitivity:sensitivity,duration:Double(frames)/format.sampleRate)
+        process(channels,sampleRate:format.sampleRate,isCurrent:{ $0.stream === stream })
+    }
+    private func process(_ channels: [[Float]],sampleRate: Double,isCurrent: @escaping @MainActor (AudioMeter) -> Bool) {
+        guard let frames = channels.first?.count, frames > 0, sampleRate > 0 else { return }
+        let level = dsp.measure(channels,sampleRate:sampleRate,bass:useBass,sensitivity:sensitivity,duration:Double(frames)/sampleRate)
         let rawEnergy = min(1,AudioDSP.rms(channels)*5*sensitivity)
-        var rhythmFrame = rhythm.update(energy:rawEnergy,duration:Double(frames)/format.sampleRate)
-        rhythmFrame.timestamp = Date.timeIntervalSinceReferenceDate
+        var measuredFrame = rhythm.update(energy:rawEnergy,duration:Double(frames)/sampleRate)
+        measuredFrame.timestamp = Date.timeIntervalSinceReferenceDate
+        let rhythmFrame = measuredFrame
         let now = CACurrentMediaTime()
         guard now - lastPublished >= 1.0 / 30 else { return }; lastPublished = now
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.stream === stream else { return }
-            self.onLevel?(level); self.onRhythm?(rhythmFrame)
+            guard let self, isCurrent(self) else { return }
+            self.onLevel?(level); self.onRhythm?(rhythmFrame); self.onSamples?()
         }
     }
 }

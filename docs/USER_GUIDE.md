@@ -1,8 +1,19 @@
-# Auralis 2.2 — rhythm orbits and Aurora lyrics
+# Auralis 2.3 — crash isolation and audio recovery
 
 A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later. This update fixes the reproducible audit findings and adds setup diagnostics, preset management, recording selection, real online word-data support, audio improvements and Mac integration controls.
 
-## New in 2.2
+## New in 2.3
+
+- Music scripting now runs on the main thread of a **separate bundled helper process**, rather than inside the SwiftUI app. This replaces the incomplete 2.2 threading workaround after a recurring UI main-executor crash was reported. Helper errors/timeouts return a recoverable connection status.
+- On macOS 14.2+, a **Core Audio process tap** captures only audio. It does not enumerate windows or start a screen stream. Music-player-only and system-audio modes remain available. macOS 14.0/14.1 retain a ScreenCaptureKit fallback.
+- Capture starts are serialized. Cancelling a pending start, changing player targets and disabling capture safely reconcile the final requested state.
+- Capture failures display error codes and stop automatic retry loops. **Retry audio** and **Capture permission settings** give explicit recovery controls.
+- Audio waiting states explain playback pause, preview, disabled lights, Reduce Motion, lock/sleep, presentation mode and full-screen/app exclusions. Full-screen hiding also suspends audio capture; turn that option off if you want visuals over full-screen apps.
+- 83 deterministic checks include 11 asynchronous capture lifecycle cases and 3 isolated helper checks. Live Apple Music capture was verified after switching to the audio-only backend; the measured level and rhythm speed both changed with the song.
+
+After an update, macOS may need you to reapprove the rebuilt app. Enable the appropriate Auralis capture switch under **Privacy & Security → Screen & System Audio Recording**, complete **Quit & Reopen**, start playback and choose **Retry audio** if needed. On current macOS the **System Audio Recording Only** section has a separate switch. Use the installed copy in Applications.
+
+## Previous 2.2 improvements
 
 - Orbiting comet trails, bright cores and rising/falling waves follow the artwork palette.
 - With **Lighting → Enable audio**, local audio energy and detected musical onsets drive animation speed: frequent hits increase orbit speed, sparse passages settle down. Continuous loudness alone is not treated as a fast beat. This is a rhythm/activity follower, not a guaranteed BPM estimator.
@@ -14,7 +25,7 @@ A native, subscription-free music companion for Apple silicon Macs with macOS 14
 
 Choose **Lighting → Disco**, then **Enable audio**, keep **Music player only**, and approve the macOS capture permission yourself. If the colors are static because of Reduce Motion, use the explicit **Enable animation in Auralis** button. Select **Lyrics → Aurora**. The speed slider multiplies the automatic response. Brightness, glow and sensitivity stay adjustable. Not all music has clear onsets; ambient or sustained passages intentionally use gentle motion.
 
-The 2.2 UI check also found and corrected a pre-existing music-reader threading defect. Music scripting now runs on its required main thread; metadata/artwork requests use a two-second Apple-event timeout.
+The earlier 2.2 threading change did not eliminate the reported crash. Version 2.3 isolates the entire scripting runtime in a helper with bounded requests. Older releases remain archived and should not be used for this repair.
 
 ## Previous 2.1 improvements
 
@@ -27,7 +38,7 @@ The 2.2 UI check also found and corrected a pre-existing music-reader threading 
 ## Install / update
 
 1. Quit older copies of Auralis using its menu-bar icon or Command-Q in its window.
-2. Open **Auralis-2.2-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
+2. Open **Auralis-2.3-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
 3. Open the copy in Applications. Visit **Setup** to check player, Automation, lyrics and optional audio response.
 4. Open desktop Apple Music or Spotify and play a song. Allow Automation when macOS asks.
 5. Audio capture is optional. Enable it only if you want real audio-reactive lighting, and approve the system permission yourself.
@@ -84,7 +95,7 @@ Audio is off until explicitly enabled in the app. Select **Music player only** t
 
 An enabled request becomes **armed** while playback is paused or visuals are hidden. Capture suspends during pause, presentation mode, lock and sleep, and is reconciled when active playback/visibility returns. Permission revocation produces a status instead of silently claiming to listen. Switching source or player restarts the capture filter when needed.
 
-No microphone, audio recording or audio upload. The ScreenCaptureKit stream receives audio buffers only; no screen images are processed or saved. macOS may display its capture indicator while the feature is active.
+No microphone, audio recording or audio upload. The modern Core Audio path receives audio only. The older ScreenCaptureKit fallback discards tiny screen buffers without processing or saving images. macOS may display its capture indicator while the feature is active.
 
 ## Everyday Mac controls
 

@@ -9,7 +9,7 @@
 - `release.sh`: optional Developer ID signing/notarization workflow. Requires your own configured identity and notary keychain profile.
 - `docs/releases/`: version notes, archive checksums and a machine-readable manifest.
 - `docs/validation/`: saved product audit, fix checklist and validation reports.
-- `docs/USER_GUIDE.md`: full guide from the delivered 2.2 source snapshot.
+- `docs/USER_GUIDE.md`: full guide from the delivered 2.3 source snapshot.
 - `assets/`: original project icon for the repository README.
 
 Installers and original source ZIPs are GitHub Release attachments. Generated app bundles, build caches, credentials, user settings and downloaded lyric caches are excluded from Git.
@@ -31,11 +31,11 @@ Tags are archival, including earlier bugs. Main contains the latest source and t
 
 ## Testing and release limits
 
-`--self-test` runs synchronous parser, matching, product, layout, rhythm and player-selection checks. `--lookup-tests` runs provider fixtures, not live network requests. The 2.2 total is 69 deterministic checks. Historical versions were checked for archive integrity, bundle version and tag/source identity during publication; this does not mean every old build was recompiled or live-tested again.
+`--self-test` runs synchronous parser, matching, product, layout, rhythm and player-selection checks. `--lookup-tests` runs provider fixtures, not live network requests. Version 2.3 adds --capture-tests for asynchronous lifecycle checks: 83 checks total, including 3 isolated helper checks and 11 lifecycle cases. The 2.2 total was 69. Historical versions were checked for archive integrity, bundle version and tag/source identity during publication; this does not mean every old build was recompiled or live-tested again.
 
-The observed music scripting crash was fixed in 2.2 by moving NSAppleScript use to its required main thread. Metadata/artwork event timeouts are bounded. Apple's API guidance: https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/ThreadSafetySummary/ThreadSafetySummary.html.
+The 2.2 move of scripting onto the app main thread did not eliminate the recurring executor crash. Version 2.3 isolates NSAppleScript in Source/Helpers/AutomationHelper.swift, built and signed as AuralisAutomation. Source/AutomationBridge.swift exchanges structured replies through pipes with a bounded child lifetime. The main app no longer executes scripting. Modern audio capture uses ProcessAudioTap.swift, with the older SCK fallback retained for macOS 14.0/14.1. Apple's API guidance: https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/ThreadSafetySummary/ThreadSafetySummary.html.
 
-Do not claim universal lyric coverage, exact BPM detection, Intel support, secure lock-screen overlays, verified Spotify playback, live capture validation or Apple notarization based on the existing checks. The capture path requires the user's macOS permission. Current distributed binaries are ad-hoc signed.
+Do not claim universal lyric coverage, exact BPM detection, Intel support, secure lock-screen overlays, verified Spotify playback or Apple notarization based on the existing checks. The capture path requires the user's macOS permission. Apple Music audio-only capture was live-verified in 2.3; platform fallback branches were not. Current distributed binaries are ad-hoc signed.
 
 ## Contributing
 

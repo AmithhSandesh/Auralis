@@ -229,7 +229,8 @@ struct StudioView: View {
                 Picker("Audio source",selection:$studio.audioSource) { Text("Music player only").tag("Music player"); Text("All system audio").tag("System audio") }
                 Picker("Response",selection:$studio.audioResponse) { Text("Loudness").tag("Loudness"); Text("Bass energy").tag("Bass") }.pickerStyle(.segmented)
                 HStack { Text("Sensitivity").font(.system(size:12)); Slider(value:$studio.sensitivity,in:0.2...3).tint(studio.colorB) }
-                HStack { VStack(alignment: .leading, spacing: 5) { Text(studio.audioStatus).font(.system(size: 11)); Text("Optional system audio permission. Audio is measured live and never saved.").font(.system(size: 10)).foregroundStyle(.secondary) }; Spacer(); Button(studio.audioRequested ? "Disable audio" : "Enable audio") { studio.toggleAudio() }.disabled(studio.audioBusy) }
+                HStack { VStack(alignment: .leading, spacing: 5) { Text(studio.audioStatus).font(.system(size: 11)); Text("Optional system audio permission. Audio is measured live and never saved.").font(.system(size: 10)).foregroundStyle(.secondary) }; Spacer(); Button(studio.audioRequested ? (studio.audioBusy ? "Cancel audio" : "Disable audio") : "Enable audio") { studio.toggleAudio() } }
+                HStack { Button("Retry audio") { studio.retryAudio() }.disabled(studio.audioBusy); Button("Capture permission settings") { NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) } }.font(.system(size:11))
                 if studio.audioActive { AudioLevelView() }
                 if ["Music","Disco"].contains(studio.effectiveMotion) && !studio.audioActive { Text("Enable audio for automatic fast/slow response. Until then, lighting is a decorative animation.").font(.system(size: 10)).foregroundStyle(.orange) }
             }

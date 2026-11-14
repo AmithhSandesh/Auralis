@@ -2,6 +2,12 @@
 
 Saved releases, oldest to newest in Git history. Latest releases are listed first below.
 
+## [2.3](docs/releases/v2.3.md) — Crash isolation and native audio-only capture
+
+- Separately signed scripting helper; native Core Audio taps; serialized capture recovery.
+- 83 deterministic checks and live Apple Music audio response verified.
+- [Release notes and checksums](docs/releases/v2.3.md).
+
 ## [2.2](docs/releases/v2.2.md) — Rhythm-driven orbits and Aurora lyrics
 
 - Source snapshot: `edcc95374613`

@@ -14,7 +14,17 @@
 
 Auralis is an original, subscription-free SwiftUI/AppKit music companion for **Apple silicon Macs running macOS 14 or later**. It pairs the desktop Apple Music or Spotify app with flowing screen-edge light, artwork-derived colors, full-line lyrics and a floating now-playing card.
 
-**Current version: 2.2.** Personal builds are ad-hoc signed and **not Apple-notarized**. Historical releases are archived for traceability; use the latest build for fixes. Intel Macs and browser players are not supported by these binaries.
+**Current version: 2.3.** Personal builds are ad-hoc signed and **not Apple-notarized**. Historical releases are archived for traceability; use the latest build for fixes. Intel Macs and browser players are not supported by these binaries.
+
+## 2.3 reliability repair
+
+Version 2.2’s main-thread scripting workaround did not eliminate a recurring SwiftUI executor crash. **2.3 runs music scripting in a separate signed helper**, with bounded requests and recoverable errors. The SwiftUI process no longer executes NSAppleScript.
+
+On **macOS 14.2+**, a native **Core Audio process tap** measures audio without a screen stream or window enumeration. This replaces the display-capture path that continued returning permission denial on the development Mac. macOS 14.0/14.1 retain the older ScreenCaptureKit fallback. Both require the appropriate macOS capture permission; no microphone is used.
+
+Capture startup is serialized, cancellation and player changes are reconciled safely, and permission failures stop automatic request loops. Lighting now offers **Retry audio**, **Capture permission settings**, and precise waiting reasons. Full-screen hiding also suspends capture; switch it off if you want visuals/audio response over full-screen apps.
+
+**Live Apple Music capture was verified** from the installed 2.3 build: measured levels changed from 0.09 to 0.41, and rhythm activity changed from Gentle flow / 1.3× orbit to Driving rhythm / 2.1× orbit. No audio was recorded or uploaded. See the [2.3 validation report](docs/validation/Auralis-2.3-Validation.md).
 
 ## What it does
 
@@ -32,7 +42,7 @@ The audio follower reacts to energy and onset activity; it is **not a guaranteed
 
 ## Install and start
 
-1. Download **Auralis-2.2-AppleSilicon.dmg** from the [latest release](https://github.com/AmithhSandesh/Auralis/releases/latest).
+1. Download **Auralis-2.3-AppleSilicon.dmg** from the [latest release](https://github.com/AmithhSandesh/Auralis/releases/latest).
 2. Quit older copies, open the DMG and drag **Auralis.app** into **Applications**, replacing the previous copy.
 3. Open Auralis, start a song in desktop **Apple Music** or **Spotify**, and approve macOS Automation when requested.
 4. Choose **Lighting → Disco → Enable audio** for automatic fast/slow response. Keep **Music player only** selected and approve the capture permission yourself.
@@ -69,11 +79,12 @@ The build script compiles the bundled Yams/libyaml sources, builds the app, sign
 ```sh
 ./Auralis.app/Contents/MacOS/Auralis --self-test
 ./Auralis.app/Contents/MacOS/Auralis --lookup-tests
+./Auralis.app/Contents/MacOS/Auralis --capture-tests
 ```
 
-Version 2.2 has **69 passing deterministic checks** covering parsing, matching, stale-response handling, preferences, stereo audio, word timing, lyric fitting, rhythm behavior and player selection. The provider fixture checks do not require live service calls. [Validation details](docs/validation/Auralis-2.2-Validation.md) distinguish automated checks from live observations.
+Version 2.3 has **83 passing deterministic checks** covering parsing, matching, stale-response handling, preferences, stereo audio, word timing, lyric fitting, rhythm behavior, player selection, isolated scripting IPC and asynchronous capture lifecycle changes. The provider fixture checks do not require live service calls. [Validation details](docs/validation/Auralis-2.3-Validation.md) distinguish automated checks from live observations.
 
-Apple Music’s live word-synced display and Aurora controls were visually checked. **Spotify live playback and live audio capture were not verified on the development Mac**; their selection/rhythm logic has fixture coverage. Signing verification does not imply Apple notarization.
+Apple Music’s live word-synced display and Aurora controls were visually checked. **Spotify live playback remains unverified**; its selection logic has fixture coverage. Live Apple Music capture was verified with the new audio-only backend. The macOS 14.0/14.1 fallback and 14.2–25 process-ID selection branch were not live-tested on the macOS 27 development Mac. Signing verification does not imply Apple notarization.
 
 ## Release history
 
@@ -85,8 +96,9 @@ Apple Music’s live word-synced display and Aurora controls were visually check
 | [v2.0](docs/releases/v2.0.md) | Reliability fixes, real word timing and everyday Mac controls. |
 | [v2.1](docs/releases/v2.1.md) | Complete lyric lines, new styles and rising edge waves. |
 | [v2.2](docs/releases/v2.2.md) | Rhythm-driven comet orbits, Aurora lyrics and stable player selection. |
+| [v2.3](docs/releases/v2.3.md) | Isolated music helper, native audio-only capture and capture lifecycle recovery. |
 
-Each version has a separate commit, annotated tag, release notes and original installer/source artifacts with SHA-256 checksums. The six commits were **reconstructed from saved release archives in version order**. They preserve those snapshots, not a fictional history of intermediate edits or original commit dates. Repository documentation was added in a subsequent commit. See [development notes](docs/DEVELOPMENT.md) for the layout and historical source checks.
+Each version has a separate commit, annotated tag, release notes and original installer/source artifacts with SHA-256 checksums. The six commits were **reconstructed from saved release archives in version order**. They preserve those snapshots, not a fictional history of intermediate edits or original commit dates. Repository documentation was added in a subsequent commit. Version 2.3 is a new repair commit developed after publication of those six archives. See [development notes](docs/DEVELOPMENT.md) for the layout and historical source checks.
 
 ## License and credits
 
