@@ -1,11 +1,11 @@
-# Auralis 1.1 — automatic lyrics + vivid lighting
+# Auralis 1.2 — flowing Disco lights + automatic lyrics
 
 A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later.
 
 ## Install / update
 
 1. Quit every running copy of Auralis from its menu-bar icon (or press Command-Q in its window).
-2. Open **Auralis-1.1-AppleSilicon.dmg**.
+2. Open **Auralis-1.2-AppleSilicon.dmg**.
 3. Drag **Auralis.app** into **Applications**. Replace the older copy if prompted.
 4. Open the copy in Applications. Open the desktop Spotify or Apple Music app and play a song.
 5. Allow Automation if macOS asks. A rebuilt personal app may need approval again.
@@ -13,6 +13,18 @@ A native, subscription-free music companion for Apple silicon Macs with macOS 14
 No lyric import, account, activation, purchase or subscription is required for automatic online lyrics. Internet is required for uncached songs. Browser-based Spotify is not supported.
 
 This is an ad-hoc signed personal build, not an Apple-notarized commercial release. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** after reviewing the source. Do not disable Gatekeeper. Copy the app out of the disk image before granting permissions.
+
+## New in 1.2: Disco lighting
+
+Select **Lighting → Animation → Disco**. The new mode sits alongside Still, Flow and Music; it does not replace them. It is also available from the waveform menu-bar icon under **Lighting mode**.
+
+- Color bands flow continuously around the rounded screen bezel, including the corners.
+- Leave **Follow album artwork** enabled to use the current song's artwork hues. When the song changes, the palette follows the new artwork. If artwork is unavailable or that toggle is off, the existing Primary/Secondary colors are used.
+- **Flow speed** adjusts the travel rate from 0.25× to 2.50×. Mode and speed are saved between launches.
+- Brightness, thickness and glow continue to control the ribbon. Apply vivid preset increases its intensity without switching away from Disco.
+- Optional **Enable audio** adds a system-audio loudness pulse while preserving Disco mode. Without audio capture, the colors still flow and breathe gently; motion is not synchronized to the beat.
+
+The mode was compiled, selected and visually inspected with Apple Music artwork. Existing parser, song-matching and lookup fixture checks passed. Audio capture was not re-tested for this update.
 
 ## What's fixed in 1.1
 

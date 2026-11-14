@@ -16,7 +16,9 @@ struct AmbientView: View {
                 let angle = studio.motion == "Still" ? 0 : sin(time * 0.12) * 0.3
                 let gradient = LinearGradient(colors: [studio.colorA, studio.colorB, studio.colorA], startPoint: UnitPoint(x: 0.1 + angle, y: 0), endPoint: UnitPoint(x: 0.9 - angle, y: 1))
                 ZStack {
-                    if studio.lights {
+                    if studio.lights && studio.motion == "Disco" {
+                        DiscoRibbon(first: studio.colorA, second: studio.colorB, time: time, speed: studio.discoSpeed, thickness: border, glow: blur, brightness: studio.brightness, audioLevel: studio.level, audioActive: studio.audioActive, compact: preview)
+                    } else if studio.lights {
                         // Bright core + near bloom + broad halo, composed on the GPU.
                         // Keep a visible light floor even during quiet passages.
                         RoundedRectangle(cornerRadius: preview ? 20 : 12)
@@ -290,7 +292,15 @@ struct StudioView: View {
         VStack(spacing: 16) {
             panel("Ambient lighting") {
                 Toggle("Edge lighting", isOn: $studio.lights).toggleStyle(.switch)
-                Picker("Animation", selection: $studio.motion) { Text("Still").tag("Still"); Text("Flow").tag("Flow"); Text("Music").tag("Music") }.pickerStyle(.segmented)
+                Picker("Animation", selection: $studio.motion) { Text("Still").tag("Still"); Text("Flow").tag("Flow"); Text("Music").tag("Music"); Text("Disco").tag("Disco") }.pickerStyle(.segmented)
+                if studio.motion == "Disco" {
+                    Text("Color ribbons flow around the bezel. Follow album artwork matches the song’s palette; optional audio capture adds a music pulse.").font(.system(size: 11)).foregroundStyle(.secondary)
+                    HStack {
+                        Text("Flow speed").font(.system(size: 12)).frame(width: 95, alignment: .leading)
+                        Slider(value: $studio.discoSpeed, in: 0.25...2.5).tint(studio.colorB)
+                        Text(String(format: "%.2f×", studio.discoSpeed)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).frame(width: 48)
+                    }
+                }
                 HStack { Text("Neon lighting").font(.system(size: 11)).foregroundStyle(.secondary); Spacer(); Button("Apply vivid preset", systemImage: "sparkles") { studio.vividPreset() } }
                 slider("Thickness", value: $studio.thickness, range: 1...24, suffix: " px")
                 slider("Glow", value: $studio.glow, range: 0...100)
@@ -369,7 +379,7 @@ struct StudioView: View {
     }
     var about: some View {
         VStack(spacing: 16) {
-            panel("Auralis 1.1 · Personal edition") {
+            panel("Auralis 1.2 · Personal edition") {
                 Text("Music, made visible.").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(LinearGradient(colors: [.purple, .cyan], startPoint: .leading, endPoint: .trailing))
                 Text("Ambient edge lighting, artwork colors, synchronized lyrics and a floating player — in one native Mac app.").font(.system(size: 13)).lineSpacing(4)
                 Text("Original software inspired by the publicly described features of Lumn and Verci. Not affiliated with either developer. No copied binaries, artwork, license checks or private services.").font(.system(size: 11)).foregroundStyle(.secondary)

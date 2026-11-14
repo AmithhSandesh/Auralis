@@ -20,6 +20,7 @@ struct Track: Equatable {
     @Published var card = UserDefaults.standard.object(forKey: "card") as? Bool ?? true { didSet { save() } }
     @Published var autoColor = UserDefaults.standard.object(forKey: "autoColor") as? Bool ?? true { didSet { save(); extractPalette() } }
     @Published var motion = UserDefaults.standard.object(forKey: "motion") as? String ?? "Flow" { didSet { save() } }
+    @Published var discoSpeed = UserDefaults.standard.object(forKey: "discoSpeed") as? Double ?? 1.0 { didSet { save() } }
     @Published var style = UserDefaults.standard.object(forKey: "style") as? String ?? "Ship" { didSet { save() } }
     @Published var thickness = UserDefaults.standard.object(forKey: "thickness") as? Double ?? 8 { didSet { save() } }
     @Published var glow = UserDefaults.standard.object(forKey: "glow") as? Double ?? 56 { didSet { save() } }
@@ -108,7 +109,7 @@ struct Track: Equatable {
         poll()
     }
     func save() {
-        let values: [String: Any] = ["enabled": enabled, "lights": lights, "lyrics": lyrics, "card": card, "autoColor": autoColor, "motion": motion, "style": style, "thickness": thickness, "glow": glow, "brightness": brightness, "fontSize": fontSize, "vertical": vertical, "offset": lyricOffset, "display": display, "keepAwake": keepAwake, "autoReadPlain": autoReadPlain]
+        let values: [String: Any] = ["enabled": enabled, "lights": lights, "lyrics": lyrics, "card": card, "autoColor": autoColor, "motion": motion, "discoSpeed": discoSpeed, "style": style, "thickness": thickness, "glow": glow, "brightness": brightness, "fontSize": fontSize, "vertical": vertical, "offset": lyricOffset, "display": display, "keepAwake": keepAwake, "autoReadPlain": autoReadPlain]
         for (key, value) in values { UserDefaults.standard.set(value, forKey: key) }
     }
     private func saveColors() {
@@ -214,7 +215,7 @@ struct Track: Equatable {
             lyricStatus = "\(kind) lyrics · \(result.source)" + (cached ? " · Cached" : " · Online")
         } else { lyricStatus = "Lyrics found · \(result.source) · Untimed reading mode" + (cached ? " · Cached" : "") }
     }
-    func vividPreset() { brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; motion = "Flow" }
+    func vividPreset() { brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; if motion != "Disco" { motion = "Flow" } }
     private func setLyricStatus(cached: Bool) {
         let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced lyrics" : "Line-synced lyrics"
         lyricStatus = lines.isEmpty ? "No timed lyrics found" : kind + (cached ? " · Saved locally" : " · LRCLIB")
@@ -278,7 +279,7 @@ struct Track: Equatable {
             defer { audioBusy = false }
             if audioActive { await meter.stop(); audioActive = false; audioStatus = "Audio capture is off" }
             else {
-                do { try await meter.start(); audioActive = true; motion = "Music"; audioStatus = "Listening to system audio · Never the microphone" }
+                do { try await meter.start(); audioActive = true; if motion != "Disco" { motion = "Music" }; audioStatus = "Listening to system audio · Never the microphone" }
                 catch { audioStatus = "Audio permission needed: \(error.localizedDescription)" }
             }
         }

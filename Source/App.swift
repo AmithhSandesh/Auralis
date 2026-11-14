@@ -83,6 +83,11 @@ struct MenuContent: View {
         Divider()
         Toggle("Visuals active", isOn: $studio.enabled)
         Toggle("Edge lighting", isOn: $studio.lights)
+        Menu("Lighting mode") {
+            Picker("Mode", selection: $studio.motion) {
+                ForEach(["Still", "Flow", "Music", "Disco"], id: \.self) { Text($0) }
+            }
+        }
         Toggle("Lyrics", isOn: $studio.lyrics)
         Toggle("Now-playing card", isOn: $studio.card)
         Button(studio.demo ? "End preview" : "Try preview") { studio.toggleDemo() }
