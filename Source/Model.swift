@@ -1,0 +1,269 @@
+import AppKit
+import SwiftUI
+import Combine
+import CryptoKit
+import IOKit.pwr_mgt
+import UniformTypeIdentifiers
+
+struct Track: Equatable {
+    var title = "Nothing playing"; var artist = "Open Spotify or Music to begin"; var album = ""
+    var duration = 0.0; var position = 0.0; var playing = false; var app = ""; var art = ""
+    var key: String { "\(artist)|\(title)|\(album)" }
+}
+struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: String?; var instrumental: Bool? }
+
+@MainActor final class Studio: ObservableObject {
+    static let shared = Studio()
+    @Published var selectedTab = "Lighting"
+    @Published var enabled = UserDefaults.standard.object(forKey: "enabled") as? Bool ?? true { didSet { save() } }
+    @Published var lights = UserDefaults.standard.object(forKey: "lights") as? Bool ?? true { didSet { save() } }
+    @Published var lyrics = UserDefaults.standard.object(forKey: "lyrics") as? Bool ?? true { didSet { save() } }
+    @Published var card = UserDefaults.standard.object(forKey: "card") as? Bool ?? true { didSet { save() } }
+    @Published var autoColor = UserDefaults.standard.object(forKey: "autoColor") as? Bool ?? true { didSet { save(); extractPalette() } }
+    @Published var motion = UserDefaults.standard.object(forKey: "motion") as? String ?? "Flow" { didSet { save() } }
+    @Published var style = UserDefaults.standard.object(forKey: "style") as? String ?? "Ship" { didSet { save() } }
+    @Published var thickness = UserDefaults.standard.object(forKey: "thickness") as? Double ?? 4 { didSet { save() } }
+    @Published var glow = UserDefaults.standard.object(forKey: "glow") as? Double ?? 30 { didSet { save() } }
+    @Published var brightness = UserDefaults.standard.object(forKey: "brightness") as? Double ?? 0.7 { didSet { save() } }
+    @Published var fontSize = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 38 { didSet { save() } }
+    @Published var vertical = UserDefaults.standard.object(forKey: "vertical") as? Double ?? 0.53 { didSet { save() } }
+    @Published var lyricOffset = UserDefaults.standard.object(forKey: "offset") as? Double ?? 0 { didSet { save() } }
+    @Published var display = UserDefaults.standard.string(forKey: "display") ?? "All displays" { didSet { save() } }
+    @Published var keepAwake = UserDefaults.standard.bool(forKey: "keepAwake") { didSet { save(); updateSleep() } }
+    @Published var primary = Color(red: 0.57, green: 0.42, blue: 1) { didSet { saveColors() } }
+    @Published var secondary = Color(red: 0.16, green: 0.8, blue: 0.83) { didSet { saveColors() } }
+    @Published var lyricColor = Color.white { didSet { saveColors() } }
+    @Published var highlight = Color(red: 0.73, green: 0.9, blue: 1) { didSet { saveColors() } }
+    @Published var artPrimary = Color.purple
+    @Published var artSecondary = Color.cyan
+    @Published var track = Track()
+    @Published var artwork: NSImage?
+    @Published var lines: [LyricLine] = []
+    @Published var lyricStatus = "Waiting for music"
+    @Published var connection = "Waiting for Spotify or Music"
+    @Published var audioStatus = "Audio capture is off"
+    @Published var audioActive = false
+    @Published var audioBusy = false
+    @Published var level = 0.0
+    @Published var demo = false
+    @Published var locked = false
+    private var timer: Timer?
+    private var polling = false
+    private var task: Task<Void, Never>?
+    private var artworkTask: Task<Void, Never>?
+    private var anchor = Date()
+    private var anchorPosition = 0.0
+    private var demoStart = Date()
+    private var assertion: IOPMAssertionID = 0
+    private let meter = AudioMeter()
+    private let scriptQueue = DispatchQueue(label: "Auralis.MusicControl")
+    private var nextLookupAllowed = Date.distantPast
+    var colorA: Color { autoColor && artwork != nil ? artPrimary : primary }
+    var colorB: Color { autoColor && artwork != nil ? artSecondary : secondary }
+    var position: Double {
+        if demo { return Date().timeIntervalSince(demoStart).truncatingRemainder(dividingBy: 32) }
+        return min(track.duration > 0 ? track.duration : .greatestFiniteMagnitude, max(0, anchorPosition + (track.playing ? Date().timeIntervalSince(anchor) : 0)))
+    }
+    var activeIndex: Int? { LyricsParser.index(at: position + lyricOffset, in: lines) }
+    var shouldShow: Bool { enabled && !locked }
+    var cacheURL: URL {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Auralis/Lyrics", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    func lyricURL(for key: String) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        return cacheURL.appendingPathComponent(digest + ".lrc")
+    }
+    init() {
+        for key in ["primary", "secondary", "lyricColor", "highlight"] {
+            if let values = UserDefaults.standard.array(forKey: key) as? [Double], values.count == 3 {
+                let color = Color(red: values[0], green: values[1], blue: values[2])
+                switch key { case "primary": primary = color; case "secondary": secondary = color; case "lyricColor": lyricColor = color; default: highlight = color }
+            }
+        }
+        meter.onLevel = { [weak self] value in self?.level = value }
+        meter.onError = { [weak self] message in self?.audioActive = false; self?.audioStatus = message }
+    }
+    func start() {
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in Task { @MainActor in self?.poll() } }
+        poll()
+    }
+    func save() {
+        let values: [String: Any] = ["enabled": enabled, "lights": lights, "lyrics": lyrics, "card": card, "autoColor": autoColor, "motion": motion, "style": style, "thickness": thickness, "glow": glow, "brightness": brightness, "fontSize": fontSize, "vertical": vertical, "offset": lyricOffset, "display": display, "keepAwake": keepAwake]
+        for (key, value) in values { UserDefaults.standard.set(value, forKey: key) }
+    }
+    private func saveColors() {
+        for (key, value) in [("primary", primary), ("secondary", secondary), ("lyricColor", lyricColor), ("highlight", highlight)] {
+            if let c = NSColor(value).usingColorSpace(.deviceRGB) { UserDefaults.standard.set([Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)], forKey: key) }
+        }
+    }
+    func poll() {
+        guard !demo, !polling else { return }; polling = true
+        let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+        let apps = [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")].filter { running.contains($0.0) }
+        guard !apps.isEmpty else { polling = false; setTrack(Track()); connection = "Open Spotify or Music to connect"; return }
+        scriptQueue.async {
+            var chosen: Track?; var errors: [String] = []
+            for (identifier, name) in apps {
+                let source = """
+                tell application id "\(identifier)"
+                    if player state is stopped then return "stopped"
+                    set t to current track
+                    set artURL to ""
+                    \(name == "Spotify" ? "try\nset artURL to artwork url of t\nend try" : "")
+                    return {name of t, artist of t, album of t, duration of t, player position, (player state is playing), artURL}
+                end tell
+                """
+                var error: NSDictionary?
+                let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+                if let error { errors.append("\(name): \(error[NSAppleScript.errorMessage] ?? "Automation permission needed")"); continue }
+                guard let r = result, r.numberOfItems == 7 else { continue }
+                let track = Track(title: r.atIndex(1)?.stringValue ?? "Unknown", artist: r.atIndex(2)?.stringValue ?? "", album: r.atIndex(3)?.stringValue ?? "", duration: (r.atIndex(4)?.doubleValue ?? 0) / (name == "Spotify" ? 1000 : 1), position: r.atIndex(5)?.doubleValue ?? 0, playing: r.atIndex(6)?.booleanValue ?? false, app: name, art: r.atIndex(7)?.stringValue ?? "")
+                if chosen == nil || track.playing { chosen = track }
+                if track.playing { break }
+            }
+            DispatchQueue.main.async {
+                self.polling = false
+                guard !self.demo else { return }
+                if let chosen { self.setTrack(chosen); self.connection = "Connected to \(chosen.app)" }
+                else { self.setTrack(Track()); self.connection = errors.first ?? "No active track" }
+            }
+        }
+    }
+    private func setTrack(_ new: Track) {
+        let changed = new.key != track.key
+        track = new; anchorPosition = new.position; anchor = Date()
+        if changed {
+            task?.cancel(); artworkTask?.cancel(); lines = []; artwork = nil
+            if new.app.isEmpty { lyricStatus = "Waiting for music" }
+            else { loadLyrics(); loadArtwork(new) }
+        }
+        updateSleep()
+    }
+    func command(_ action: String) {
+        guard !demo, ["playpause", "next track", "previous track"].contains(action), !track.app.isEmpty else { return }
+        let app = track.app
+        scriptQueue.async { var error: NSDictionary?; _ = NSAppleScript(source: "tell application \"\(app)\" to \(action)")?.executeAndReturnError(&error) }
+    }
+    func loadLyrics(force: Bool = false) {
+        task?.cancel(); let key = track.key
+        if !force, let text = try? String(contentsOf: lyricURL(for: key), encoding: .utf8) {
+            lines = LyricsParser.parse(text); setLyricStatus(cached: true); return
+        }
+        guard !track.app.isEmpty, !demo else { return }
+        guard Date() >= nextLookupAllowed else { lyricStatus = "Please wait before retrying the lyrics service"; return }
+        nextLookupAllowed = Date().addingTimeInterval(0.5)
+        lyricStatus = "Looking up lyrics…"
+        var url = URLComponents(string: "https://lrclib.net/api/get")!
+        url.queryItems = [.init(name: "track_name", value: track.title), .init(name: "artist_name", value: track.artist)]
+        if !track.album.isEmpty { url.queryItems?.append(.init(name: "album_name", value: track.album)) }
+        if track.duration >= 1 && track.duration <= 3600 { url.queryItems?.append(.init(name: "duration", value: String(Int(track.duration.rounded())))) }
+        guard let endpoint = url.url else { return }
+        task = Task {
+            do {
+                var request = URLRequest(url: endpoint); request.timeoutInterval = 15
+                request.setValue("Auralis/1.0 (personal macOS music companion)", forHTTPHeaderField: "User-Agent")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                try Task.checkCancellation(); guard track.key == key else { return }
+                guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                if http.statusCode == 429 {
+                    let delay = max(1, Double(http.value(forHTTPHeaderField: "Retry-After") ?? "60") ?? 60)
+                    nextLookupAllowed = Date().addingTimeInterval(delay + Double.random(in: 0...max(1, delay * 0.3)))
+                    lines = []; lyricStatus = "Lyrics service busy · Retry after \(Int(delay)) seconds"; return
+                }
+                guard http.statusCode == 200 else { lines = []; lyricStatus = http.statusCode == 404 ? "No lyrics found · Import an LRC file" : "Lyrics service returned \(http.statusCode) · Try again later"; return }
+                let payload = try JSONDecoder().decode(LyricResponse.self, from: data)
+                if payload.instrumental == true { lines = []; lyricStatus = "Instrumental · No lyrics"; return }
+                guard let text = payload.syncedLyrics, !text.isEmpty else { lines = []; lyricStatus = "Timed lyrics unavailable · Import an LRC file"; return }
+                lines = LyricsParser.parse(text)
+                if !lines.isEmpty { try? text.write(to: lyricURL(for: key), atomically: true, encoding: .utf8) }
+                setLyricStatus(cached: false)
+            } catch is CancellationError { }
+            catch { guard track.key == key, !Task.isCancelled else { return }; lyricStatus = "Lyrics unavailable: \(error.localizedDescription)" }
+        }
+    }
+    private func setLyricStatus(cached: Bool) {
+        let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced lyrics" : "Line-synced lyrics"
+        lyricStatus = lines.isEmpty ? "No timed lyrics found" : kind + (cached ? " · Saved locally" : " · LRCLIB")
+    }
+    func importLyrics() {
+        guard !track.app.isEmpty || demo else { lyricStatus = "Play a song before importing its lyrics"; return }
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [UTType(filenameExtension: "lrc") ?? .plainText, .plainText]; panel.message = "Choose line-timed or enhanced word-timed LRC for the current song."
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                let parsed = LyricsParser.parse(text)
+                guard !parsed.isEmpty else { lyricStatus = "No valid timestamps found in that file"; return }
+                task?.cancel(); lines = parsed
+                if !demo { try text.write(to: lyricURL(for: track.key), atomically: true, encoding: .utf8) }
+                setLyricStatus(cached: true)
+            } catch { lyricStatus = "Import failed: \(error.localizedDescription)" }
+        }
+    }
+    private func loadArtwork(_ new: Track) {
+        if new.app == "Spotify", let url = URL(string: new.art), url.scheme == "https" {
+            artworkTask = Task {
+                var request = URLRequest(url: url); request.timeoutInterval = 12
+                guard let (data, _) = try? await URLSession.shared.data(for: request), !Task.isCancelled, track.key == new.key, let image = NSImage(data: data) else { return }
+                artwork = image; extractPalette()
+            }
+        } else if new.app == "Music" {
+            let key = new.key
+            scriptQueue.async {
+                var error: NSDictionary?
+                let script = "tell application id \"com.apple.Music\"\ntry\nreturn raw data of artwork 1 of current track\nend try\nend tell"
+                let result = NSAppleScript(source: script)?.executeAndReturnError(&error)
+                let data = result?.data
+                DispatchQueue.main.async {
+                    guard self.track.key == key, let data, let image = NSImage(data: data) else { return }
+                    self.artwork = image; self.extractPalette()
+                }
+            }
+        }
+    }
+    private func extractPalette() {
+        guard let image = artwork else { return }
+        let small = NSImage(size: NSSize(width: 16, height: 16)); small.lockFocus(); image.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16)); small.unlockFocus()
+        guard let tiff = small.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return }
+        var candidates: [(NSColor, Double)] = []
+        for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
+            if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), color.brightnessComponent > 0.12 {
+                candidates.append((color, Double(color.saturationComponent * color.brightnessComponent)))
+            }
+        } }
+        candidates.sort { $0.1 > $1.1 }
+        guard let first = candidates.first?.0 else { return }
+        let second = candidates.first { abs($0.0.hueComponent - first.hueComponent) > 0.16 && abs($0.0.hueComponent - first.hueComponent) < 0.84 }?.0 ?? NSColor(calibratedHue: (first.hueComponent + 0.18).truncatingRemainder(dividingBy: 1), saturation: 0.65, brightness: 1, alpha: 1)
+        artPrimary = Color(nsColor: first); artSecondary = Color(nsColor: second)
+    }
+    func toggleAudio() {
+        guard !audioBusy else { return }; audioBusy = true
+        Task {
+            defer { audioBusy = false }
+            if audioActive { await meter.stop(); audioActive = false; audioStatus = "Audio capture is off" }
+            else {
+                do { try await meter.start(); audioActive = true; motion = "Music"; audioStatus = "Listening to system audio · Never the microphone" }
+                catch { audioStatus = "Audio permission needed: \(error.localizedDescription)" }
+            }
+        }
+    }
+    func toggleDemo() {
+        demo.toggle(); task?.cancel(); artworkTask?.cancel()
+        if demo {
+            demoStart = Date(); track = Track(title: "A little light, a little music", artist: "Auralis · Preview", album: "Your desktop, in harmony", duration: 32, position: 0, playing: true, app: "Preview")
+            artwork = nil; connection = "Preview mode · No music or audio needed"
+            let phrases = ["Let the room fill up with light", "Every word finds its own moment", "The colors move along with you", "Your music, all in one place"]
+            lines = phrases.enumerated().map { i, text in .init(time: Double(i * 8), text: text, words: text.split(separator: " ").enumerated().map { j, word in .init(time: Double(i * 8) + Double(j) * 0.72, text: String(word)) }) }
+            lyricStatus = "Preview · Original sample text with sample timing"
+        } else { track = Track(); lines = []; lyricStatus = "Waiting for music"; poll() }
+        updateSleep()
+    }
+    func updateSleep() {
+        let needed = keepAwake && enabled && track.playing && !demo && !locked
+        if needed && assertion == 0 { IOPMAssertionCreateWithName(kIOPMAssertionTypeNoDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Auralis is displaying music" as CFString, &assertion) }
+        else if !needed && assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 }
+    }
+    func shutdown() { timer?.invalidate(); task?.cancel(); artworkTask?.cancel(); if assertion != 0 { IOPMAssertionRelease(assertion); assertion = 0 } }
+}

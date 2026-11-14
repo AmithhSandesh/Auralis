@@ -1,0 +1,2 @@
+3c88e4fb0c04b2dc022014be045a9e0c17ce882d232a1519665957aec9914b81  Auralis-1.0-AppleSilicon.dmg
+b9e3a0d8bb7fb8ae2a23a1262a4d395acc8a87ea26535a5813b8e7acb63d3c12  Auralis-1.0-Source.zip
