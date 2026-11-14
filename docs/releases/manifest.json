@@ -1,0 +1,110 @@
+[
+  {
+    "version": "1.0",
+    "title": "Initial native lighting and lyrics companion",
+    "commit": "c35379087a644023d0f9d7752afc068ca7aa3cbb",
+    "files": 12,
+    "artifacts": [
+      {
+        "name": "Auralis-1.0-AppleSilicon.dmg",
+        "bytes": 838373,
+        "sha256": "3c88e4fb0c04b2dc022014be045a9e0c17ce882d232a1519665957aec9914b81"
+      },
+      {
+        "name": "Auralis-1.0-Source.zip",
+        "bytes": 271554,
+        "sha256": "b9e3a0d8bb7fb8ae2a23a1262a4d395acc8a87ea26535a5813b8e7acb63d3c12"
+      }
+    ]
+  },
+  {
+    "version": "1.1",
+    "title": "Automatic online lyrics and vivid lighting",
+    "commit": "0c2b9922d01b789101311aee312b6bbdb05de91c",
+    "files": 15,
+    "artifacts": [
+      {
+        "name": "Auralis-1.1-AppleSilicon.dmg",
+        "bytes": 963081,
+        "sha256": "237166a9700c8baa4af90a128c23467ea08c8bdabd2824a290f97214fa0df35c"
+      },
+      {
+        "name": "Auralis-1.1-Source.zip",
+        "bytes": 280513,
+        "sha256": "36191756c71ae5eb493468e064e5f6fab3e878448e2059e6f14539fcb46e94ec"
+      }
+    ]
+  },
+  {
+    "version": "1.2",
+    "title": "Flowing Disco lighting mode",
+    "commit": "da1b173031d577d812dbe84c9e872500aab6a761",
+    "files": 17,
+    "artifacts": [
+      {
+        "name": "Auralis-1.2-AppleSilicon.dmg",
+        "bytes": 975299,
+        "sha256": "5967367c708be3e8f394a244f1005148ae3170f8533bc9cad40a283d02ff7d73"
+      },
+      {
+        "name": "Auralis-1.2-Source.zip",
+        "bytes": 282962,
+        "sha256": "08d4d1d5f095e4b1238ae4bce9aca2408e6f5fe802ddab574a99201eac9870ba"
+      }
+    ]
+  },
+  {
+    "version": "2.0",
+    "title": "Reliability fixes and everyday Mac controls",
+    "commit": "dda638f834eb75bc0cd070457977fa5699639e00",
+    "files": 66,
+    "artifacts": [
+      {
+        "name": "Auralis-2.0-AppleSilicon.dmg",
+        "bytes": 1595324,
+        "sha256": "a00e0b3db0e4ed298d5d812cccc5414d1efb15d77c1b00b9d42cddd612db9442"
+      },
+      {
+        "name": "Auralis-2.0-Source.zip",
+        "bytes": 415211,
+        "sha256": "f16afe0e6272ab28e0c50c3f770f8a940c9bb5dcea888cf6539ade21f74f2f32"
+      }
+    ]
+  },
+  {
+    "version": "2.1",
+    "title": "Complete lyric lines and rising edge waves",
+    "commit": "be00924669d0690c9745287528f20ac34ab2a488",
+    "files": 70,
+    "artifacts": [
+      {
+        "name": "Auralis-2.1-AppleSilicon.dmg",
+        "bytes": 1598595,
+        "sha256": "b0b734b88a2c8c9507dd50ecf502bdffa491f234c7e3e341c560dc333844e937"
+      },
+      {
+        "name": "Auralis-2.1-Source.zip",
+        "bytes": 418300,
+        "sha256": "2671fbfbfe5d2130f44d84443cef41a5724822e8dbef365677ac0785536b048c"
+      }
+    ]
+  },
+  {
+    "version": "2.2",
+    "title": "Rhythm-driven orbits and Aurora lyrics",
+    "commit": "edcc95374613ec7b758f1604f9da150c2895b8c8",
+    "files": 73,
+    "artifacts": [
+      {
+        "name": "Auralis-2.2-AppleSilicon.dmg",
+        "bytes": 1620441,
+        "sha256": "8c04015365463bcb522c0543a4cc39da856c61a94d6135b8496d38e9fd809dc6"
+      },
+      {
+        "name": "Auralis-2.2-Source.zip",
+        "bytes": 423258,
+        "sha256": "b74cd4038f25da5336342fe8a04f8c1f323b27705231dc2724aaae86037929c5"
+      }
+    ]
+  }
+]
