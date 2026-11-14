@@ -106,5 +106,23 @@
         "sha256": "b74cd4038f25da5336342fe8a04f8c1f323b27705231dc2724aaae86037929c5"
       }
     ]
+  },
+  {
+    "version": "2.3",
+    "title": "Crash isolation and native audio-only capture",
+    "commit": "d8d70912b0700a15085fce81bba1e0be5dbdd061",
+    "provenance": "New repair commit after the six reconstructed release snapshots",
+    "artifacts": [
+      {
+        "name": "Auralis-2.3-AppleSilicon.dmg",
+        "bytes": 1634722,
+        "sha256": "b6167dd3b412fdf81b764523b1617c7ff471707b4adb55b429349d4568dc74bd"
+      },
+      {
+        "name": "Auralis-2.3-Source.zip",
+        "bytes": 431742,
+        "sha256": "3fb828e25170d0f88a8d0095e002ac752d53fe800d45617c2e9fe2f8c45a102c"
+      }
+    ]
   }
 ]
