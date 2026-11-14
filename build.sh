@@ -10,4 +10,5 @@ if [[ -f AppIcon.icns ]]; then cp AppIcon.icns "$APP/Contents/Resources/"; fi
 xattr -cr "$APP"
 codesign --force --sign - --identifier local.auralis.desktop "$APP"
 "$APP/Contents/MacOS/Auralis" --self-test
+"$APP/Contents/MacOS/Auralis" --lookup-tests
 printf '\nBuilt: %s\n' "$APP"

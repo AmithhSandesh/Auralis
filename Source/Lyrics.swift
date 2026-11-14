@@ -1,7 +1,7 @@
 import Foundation
 
-struct LyricWord: Codable, Equatable { var time: Double; var text: String }
-struct LyricLine: Codable, Equatable, Identifiable {
+struct LyricWord: Codable, Equatable, Sendable { var time: Double; var text: String }
+struct LyricLine: Codable, Equatable, Identifiable, Sendable {
     var time: Double
     var text: String
     var words: [LyricWord]

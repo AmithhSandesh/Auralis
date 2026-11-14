@@ -45,7 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @ObservedObject var studio = Studio.shared
     init() {
-        if CommandLine.arguments.contains("--self-test") { Self.runTests(); exit(0) }
+        if CommandLine.arguments.contains("--self-test") { Self.runTests(); LyricsTests.runMatching(); exit(0) }
+        if CommandLine.arguments.contains("--lookup-tests") {
+            Task.detached { await LyricsTests.runNetworkFixtures(); exit(0) }; dispatchMain()
+        }
+        if CommandLine.arguments.contains("--live-lyrics-test") {
+            Task.detached { await LyricsTests.runLive(); exit(0) }; dispatchMain()
+        }
     }
     var body: some Scene {
         Window("Auralis", id: "studio") { StudioView() }.defaultSize(width: 960, height: 800)

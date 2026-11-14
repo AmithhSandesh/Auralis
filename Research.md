@@ -17,3 +17,9 @@ Sources: [Lumn](https://www.trylumn.xyz/), [Verci](https://www.verci.xyz/), [LRC
 Both product websites state macOS 14 or later. The supplied Lumn 1.1 and Verci 1.1.1 bundles instead declare a minimum of macOS 15.0 in Info.plist. Both contain compiled native application executables rather than editable source projects. Source is required for a direct maintainable merge.
 
 The public websites do not identify a reusable licensed word-timing service. Auralis uses the publicly documented LRCLIB API instead. The API documentation now describes a separate Lyricsfile YAML field for word data; this build intentionally supports LRC inputs only and states that limitation in its UI/documentation.
+
+## Version 1.1 update
+
+The strict LRCLIB lookup failed for the selected Apple Music track. LRCLIB search returned no matching entry, while the public lyrics.ovh artist/title endpoint returned untimed lyrics. The updated running app successfully retrieved and displayed that fallback. Real timestamps remain required for singing synchronization; untimed pages are labeled as reading mode. A separate live LRCLIB request verified automatic timed lyric download.
+
+New lookup path: exact LRCLIB → relaxed parameters → ranked LRCLIB search → lyrics.ovh. Public API references: [LRCLIB documentation](https://lrclib.net/docs), [lyrics.ovh API](https://lyricsovh.docs.apiary.io/).

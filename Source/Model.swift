@@ -10,7 +10,6 @@ struct Track: Equatable {
     var duration = 0.0; var position = 0.0; var playing = false; var app = ""; var art = ""
     var key: String { "\(artist)|\(title)|\(album)" }
 }
-struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: String?; var instrumental: Bool? }
 
 @MainActor final class Studio: ObservableObject {
     static let shared = Studio()
@@ -22,9 +21,9 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
     @Published var autoColor = UserDefaults.standard.object(forKey: "autoColor") as? Bool ?? true { didSet { save(); extractPalette() } }
     @Published var motion = UserDefaults.standard.object(forKey: "motion") as? String ?? "Flow" { didSet { save() } }
     @Published var style = UserDefaults.standard.object(forKey: "style") as? String ?? "Ship" { didSet { save() } }
-    @Published var thickness = UserDefaults.standard.object(forKey: "thickness") as? Double ?? 4 { didSet { save() } }
-    @Published var glow = UserDefaults.standard.object(forKey: "glow") as? Double ?? 30 { didSet { save() } }
-    @Published var brightness = UserDefaults.standard.object(forKey: "brightness") as? Double ?? 0.7 { didSet { save() } }
+    @Published var thickness = UserDefaults.standard.object(forKey: "thickness") as? Double ?? 8 { didSet { save() } }
+    @Published var glow = UserDefaults.standard.object(forKey: "glow") as? Double ?? 56 { didSet { save() } }
+    @Published var brightness = UserDefaults.standard.object(forKey: "brightness") as? Double ?? 1.0 { didSet { save() } }
     @Published var fontSize = UserDefaults.standard.object(forKey: "fontSize") as? Double ?? 38 { didSet { save() } }
     @Published var vertical = UserDefaults.standard.object(forKey: "vertical") as? Double ?? 0.53 { didSet { save() } }
     @Published var lyricOffset = UserDefaults.standard.object(forKey: "offset") as? Double ?? 0 { didSet { save() } }
@@ -39,6 +38,11 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
     @Published var track = Track()
     @Published var artwork: NSImage?
     @Published var lines: [LyricLine] = []
+    @Published var plainLyrics = ""
+    @Published var lyricProvider = ""
+    @Published var lyricsLoading = false
+    @Published var autoReadPlain = UserDefaults.standard.object(forKey: "autoReadPlain") as? Bool ?? true { didSet { save() } }
+    @Published var plainPage = 0
     @Published var lyricStatus = "Waiting for music"
     @Published var connection = "Waiting for Spotify or Music"
     @Published var audioStatus = "Audio capture is off"
@@ -57,7 +61,15 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
     private var assertion: IOPMAssertionID = 0
     private let meter = AudioMeter()
     private let scriptQueue = DispatchQueue(label: "Auralis.MusicControl")
-    private var nextLookupAllowed = Date.distantPast
+    private let lyricsClient = LyricsClient()
+    private var nextRetry = Date.distantFuture
+    private var failureCount = 0
+    private var lookupGeneration = UUID()
+    var plainPages: [String] {
+        let rows = plainLyrics.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return stride(from: 0, to: rows.count, by: 4).map { rows[$0..<min(rows.count, $0 + 4)].joined(separator: "\n") }
+    }
+    var readingPage: Int { min(max(0, autoReadPlain ? Int(position / 12) : plainPage), max(0, plainPages.count - 1)) }
     var colorA: Color { autoColor && artwork != nil ? artPrimary : primary }
     var colorB: Color { autoColor && artwork != nil ? artSecondary : secondary }
     var position: Double {
@@ -76,6 +88,11 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         return cacheURL.appendingPathComponent(digest + ".lrc")
     }
     init() {
+        // One-time upgrade: replace the muted 1.0 defaults with the requested vivid preset.
+        if UserDefaults.standard.integer(forKey: "appearanceVersion") < 2 {
+            thickness = 8; glow = 56; brightness = 1; motion = "Flow"
+            UserDefaults.standard.set(2, forKey: "appearanceVersion"); save()
+        }
         for key in ["primary", "secondary", "lyricColor", "highlight"] {
             if let values = UserDefaults.standard.array(forKey: key) as? [Double], values.count == 3 {
                 let color = Color(red: values[0], green: values[1], blue: values[2])
@@ -91,7 +108,7 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         poll()
     }
     func save() {
-        let values: [String: Any] = ["enabled": enabled, "lights": lights, "lyrics": lyrics, "card": card, "autoColor": autoColor, "motion": motion, "style": style, "thickness": thickness, "glow": glow, "brightness": brightness, "fontSize": fontSize, "vertical": vertical, "offset": lyricOffset, "display": display, "keepAwake": keepAwake]
+        let values: [String: Any] = ["enabled": enabled, "lights": lights, "lyrics": lyrics, "card": card, "autoColor": autoColor, "motion": motion, "style": style, "thickness": thickness, "glow": glow, "brightness": brightness, "fontSize": fontSize, "vertical": vertical, "offset": lyricOffset, "display": display, "keepAwake": keepAwake, "autoReadPlain": autoReadPlain]
         for (key, value) in values { UserDefaults.standard.set(value, forKey: key) }
     }
     private func saveColors() {
@@ -100,6 +117,7 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         }
     }
     func poll() {
+        if !demo, !track.app.isEmpty, !lyricsLoading, Date() >= nextRetry { loadLyrics() }
         guard !demo, !polling else { return }; polling = true
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         let apps = [("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")].filter { running.contains($0.0) }
@@ -136,7 +154,7 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         let changed = new.key != track.key
         track = new; anchorPosition = new.position; anchor = Date()
         if changed {
-            task?.cancel(); artworkTask?.cancel(); lines = []; artwork = nil
+            task?.cancel(); artworkTask?.cancel(); lines = []; plainLyrics = ""; lyricProvider = ""; plainPage = 0; lyricsLoading = false; artwork = nil; failureCount = 0; nextRetry = .distantFuture
             if new.app.isEmpty { lyricStatus = "Waiting for music" }
             else { loadLyrics(); loadArtwork(new) }
         }
@@ -148,42 +166,55 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         scriptQueue.async { var error: NSDictionary?; _ = NSAppleScript(source: "tell application \"\(app)\" to \(action)")?.executeAndReturnError(&error) }
     }
     func loadLyrics(force: Bool = false) {
-        task?.cancel(); let key = track.key
-        if !force, let text = try? String(contentsOf: lyricURL(for: key), encoding: .utf8) {
-            lines = LyricsParser.parse(text); setLyricStatus(cached: true); return
-        }
         guard !track.app.isEmpty, !demo else { return }
-        guard Date() >= nextLookupAllowed else { lyricStatus = "Please wait before retrying the lyrics service"; return }
-        nextLookupAllowed = Date().addingTimeInterval(0.5)
-        lyricStatus = "Looking up lyrics…"
-        var url = URLComponents(string: "https://lrclib.net/api/get")!
-        url.queryItems = [.init(name: "track_name", value: track.title), .init(name: "artist_name", value: track.artist)]
-        if !track.album.isEmpty { url.queryItems?.append(.init(name: "album_name", value: track.album)) }
-        if track.duration >= 1 && track.duration <= 3600 { url.queryItems?.append(.init(name: "duration", value: String(Int(track.duration.rounded())))) }
-        guard let endpoint = url.url else { return }
+        task?.cancel()
+        let key = track.key
+        let generation = UUID(); lookupGeneration = generation
+        let cache = lyricURL(for: key).deletingPathExtension().appendingPathExtension("json")
+        if !force {
+            if let text = try? String(contentsOf: lyricURL(for: key), encoding: .utf8) {
+                let parsed = LyricsParser.parse(text)
+                if !parsed.isEmpty { lines = parsed; plainLyrics = ""; lyricProvider = "Saved LRC"; lyricsLoading = false; setLyricStatus(cached: true); nextRetry = .distantFuture; return }
+            }
+            if let data = try? Data(contentsOf: cache), let cached = try? JSONDecoder().decode(LyricsResult.self, from: data), cached.hasContent {
+                applyLyrics(cached, cached: true)
+                let lifetime: Double = cached.lines.isEmpty ? 600 : 7 * 86400
+                if Date().timeIntervalSince(cached.fetchedAt) < lifetime { nextRetry = cached.fetchedAt.addingTimeInterval(lifetime); return }
+            }
+        }
+        lyricsLoading = true
+        if lines.isEmpty && plainLyrics.isEmpty { lyricStatus = "Finding lyrics online…" }
+        nextRetry = .distantFuture
+        let query = LyricQuery(title: track.title, artist: track.artist, album: track.album, duration: track.duration)
         task = Task {
             do {
-                var request = URLRequest(url: endpoint); request.timeoutInterval = 15
-                request.setValue("Auralis/1.0 (personal macOS music companion)", forHTTPHeaderField: "User-Agent")
-                let (data, response) = try await URLSession.shared.data(for: request)
-                try Task.checkCancellation(); guard track.key == key else { return }
-                guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-                if http.statusCode == 429 {
-                    let delay = max(1, Double(http.value(forHTTPHeaderField: "Retry-After") ?? "60") ?? 60)
-                    nextLookupAllowed = Date().addingTimeInterval(delay + Double.random(in: 0...max(1, delay * 0.3)))
-                    lines = []; lyricStatus = "Lyrics service busy · Retry after \(Int(delay)) seconds"; return
-                }
-                guard http.statusCode == 200 else { lines = []; lyricStatus = http.statusCode == 404 ? "No lyrics found · Import an LRC file" : "Lyrics service returned \(http.statusCode) · Try again later"; return }
-                let payload = try JSONDecoder().decode(LyricResponse.self, from: data)
-                if payload.instrumental == true { lines = []; lyricStatus = "Instrumental · No lyrics"; return }
-                guard let text = payload.syncedLyrics, !text.isEmpty else { lines = []; lyricStatus = "Timed lyrics unavailable · Import an LRC file"; return }
-                lines = LyricsParser.parse(text)
-                if !lines.isEmpty { try? text.write(to: lyricURL(for: key), atomically: true, encoding: .utf8) }
-                setLyricStatus(cached: false)
-            } catch is CancellationError { }
-            catch { guard track.key == key, !Task.isCancelled else { return }; lyricStatus = "Lyrics unavailable: \(error.localizedDescription)" }
+                let result = try await lyricsClient.fetch(query)
+                try Task.checkCancellation()
+                guard track.key == key, lookupGeneration == generation else { return }
+                applyLyrics(result, cached: false)
+                failureCount = 0
+                nextRetry = Date().addingTimeInterval(result.lines.isEmpty && !result.instrumental ? 600 : 7 * 86400)
+                if let data = try? JSONEncoder().encode(result) { try? data.write(to: cache, options: .atomic) }
+            } catch {
+                guard !Task.isCancelled, track.key == key, lookupGeneration == generation else { return }
+                failureCount += 1
+                let delay = min(600.0, 30 * pow(2, Double(min(failureCount - 1, 4))))
+                nextRetry = Date().addingTimeInterval(delay)
+                if case LyricsFailure.busy(let until) = error { nextRetry = max(nextRetry, until) }
+                if lines.isEmpty && plainLyrics.isEmpty { lyricStatus = error.localizedDescription + " · Retrying automatically" }
+            }
+            if lookupGeneration == generation { lyricsLoading = false }
         }
     }
+    private func applyLyrics(_ result: LyricsResult, cached: Bool) {
+        lines = result.lines; plainLyrics = result.plain; lyricProvider = result.source; plainPage = 0
+        if result.instrumental { lyricStatus = "Instrumental · No sung lyrics" }
+        else if !lines.isEmpty {
+            let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced" : "Line-synced"
+            lyricStatus = "\(kind) lyrics · \(result.source)" + (cached ? " · Cached" : " · Online")
+        } else { lyricStatus = "Lyrics found · \(result.source) · Untimed reading mode" + (cached ? " · Cached" : "") }
+    }
+    func vividPreset() { brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; motion = "Flow" }
     private func setLyricStatus(cached: Bool) {
         let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced lyrics" : "Line-synced lyrics"
         lyricStatus = lines.isEmpty ? "No timed lyrics found" : kind + (cached ? " · Saved locally" : " · LRCLIB")
@@ -196,7 +227,7 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
                 let text = try String(contentsOf: url, encoding: .utf8)
                 let parsed = LyricsParser.parse(text)
                 guard !parsed.isEmpty else { lyricStatus = "No valid timestamps found in that file"; return }
-                task?.cancel(); lines = parsed
+                task?.cancel(); lookupGeneration = UUID(); lyricsLoading = false; nextRetry = .distantFuture; lines = parsed; plainLyrics = ""; lyricProvider = "Imported LRC"
                 if !demo { try text.write(to: lyricURL(for: track.key), atomically: true, encoding: .utf8) }
                 setLyricStatus(cached: true)
             } catch { lyricStatus = "Import failed: \(error.localizedDescription)" }
@@ -236,7 +267,10 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         candidates.sort { $0.1 > $1.1 }
         guard let first = candidates.first?.0 else { return }
         let second = candidates.first { abs($0.0.hueComponent - first.hueComponent) > 0.16 && abs($0.0.hueComponent - first.hueComponent) < 0.84 }?.0 ?? NSColor(calibratedHue: (first.hueComponent + 0.18).truncatingRemainder(dividingBy: 1), saturation: 0.65, brightness: 1, alpha: 1)
-        artPrimary = Color(nsColor: first); artSecondary = Color(nsColor: second)
+        func neon(_ color: NSColor) -> Color {
+            Color(nsColor: NSColor(calibratedHue: color.hueComponent, saturation: max(0.78, min(1, color.saturationComponent * 1.3)), brightness: 1, alpha: 1))
+        }
+        artPrimary = neon(first); artSecondary = neon(second)
     }
     func toggleAudio() {
         guard !audioBusy else { return }; audioBusy = true
@@ -250,7 +284,7 @@ struct LyricResponse: Codable { var syncedLyrics: String?; var plainLyrics: Stri
         }
     }
     func toggleDemo() {
-        demo.toggle(); task?.cancel(); artworkTask?.cancel()
+        demo.toggle(); task?.cancel(); artworkTask?.cancel(); lookupGeneration = UUID(); lyricsLoading = false; plainLyrics = ""; lyricProvider = ""; nextRetry = .distantFuture
         if demo {
             demoStart = Date(); track = Track(title: "A little light, a little music", artist: "Auralis · Preview", album: "Your desktop, in harmony", duration: 32, position: 0, playing: true, app: "Preview")
             artwork = nil; connection = "Preview mode · No music or audio needed"
