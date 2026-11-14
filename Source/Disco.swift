@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// A moving ribbon follows the rounded bezel itself, so the colors travel
-/// around corners rather than rotating a large gradient across the desktop.
+/// Fast color chases plus rising/falling edge bars. The unmetered wave is
+/// explicitly a visual animation; real audio contributes energy when enabled.
 struct DiscoRibbon: View {
     var first: Color
     var second: Color
@@ -16,44 +16,66 @@ struct DiscoRibbon: View {
     var cornerRadius = 16.0
     var notch = CGSize.zero
     var compact: Bool
-
+    static func wave(_ position: Double,time: Double,speed: Double,audio: Double) -> Double {
+        let travel = time * min(2.2,max(0.3,speed)*0.65)
+        let a = (sin(position * .pi * 10 - travel * 4) + 1) * 0.5
+        let b = (sin(position * .pi * 23 + travel * 2.2) + 1) * 0.5
+        return min(1,max(0.12,0.14 + a*0.52 + b*0.20 + audio*0.22))
+    }
     var body: some View {
         let a = NSColor(first).usingColorSpace(.deviceRGB) ?? .systemPurple
         let b = NSColor(second).usingColorSpace(.deviceRGB) ?? .systemCyan
-        let phase = (time * speed / 10).truncatingRemainder(dividingBy: 1)
-        let pulse = audioActive ? 0.76 + min(1, max(0, audioLevel)) * 0.24 : 0.92 + sin(time * 2) * 0.08
-        Canvas(rendersAsynchronously: true) { context, size in
-            let inset = max(1, thickness * 0.52)
-            let rect = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
-            guard rect.width > 0, rect.height > 0 else { return }
+        let phase = (time * speed / 3).truncatingRemainder(dividingBy:1)
+        let energy = audioActive ? min(1,max(0,audioLevel)) : 0
+        Canvas(rendersAsynchronously:true) { context,size in
+            let inset = max(1,thickness * 0.52)
+            let rect = CGRect(origin:.zero,size:size).insetBy(dx:inset,dy:inset)
+            guard rect.width > 10,rect.height > 10 else { return }
             let perimeter = ScreenEdge(radius:compact ? 18 : cornerRadius,notch:notch).path(in:rect)
-            let count = 96
-            var pieces: [(Path, Color)] = []
-            for i in 0..<count {
-                let fraction = Double(i) / Double(count)
-                let mix = 0.5 + 0.5 * sin((fraction - phase) * .pi * 6)
-                let color = Color(red: a.redComponent * (1 - mix) + b.redComponent * mix,
-                                  green: a.greenComponent * (1 - mix) + b.greenComponent * mix,
-                                  blue: a.blueComponent * (1 - mix) + b.blueComponent * mix)
-                let path = perimeter.trimmedPath(from: fraction, to: min(1, fraction + 1 / Double(count) + 0.00008))
-                pieces.append((path, color))
+            func color(_ fraction: Double) -> Color {
+                let mix = 0.5 + 0.5 * sin((fraction - phase) * .pi * 8)
+                return Color(red:a.redComponent*(1-mix)+b.redComponent*mix,green:a.greenComponent*(1-mix)+b.greenComponent*mix,blue:a.blueComponent*(1-mix)+b.blueComponent*mix)
             }
-            let intensity = brightness * pulse
-            // Blur whole ribbon layers once rather than computing a full-screen conic gradient.
+            var bars: [(Path,Color)] = []
+            let gap: CGFloat = compact ? 11 : 15
+            let barWidth: CGFloat = compact ? 3.5 : max(4,min(8,thickness*0.7))
+            let reach: CGFloat = compact ? min(32,18 + glow*0.45) : min(125,30 + glow*1.15)
+            let corner = max(20,cornerRadius+4)
+            let perimeterLength = max(1,2 * (rect.width+rect.height))
+            for x in stride(from:rect.minX+corner,through:rect.maxX-corner,by:gap) {
+                let t = Double((x-rect.minX)/perimeterLength)
+                let height = 5 + reach * Self.wave(t,time:time,speed:speed,audio:energy)
+                if notch.width == 0 || abs(x-rect.midX) > notch.width/2+10 {
+                    bars.append((Path(roundedRect:CGRect(x:x-barWidth/2,y:rect.minY,width:barWidth,height:height),cornerRadius:barWidth/2),color(t)))
+                }
+                let bottom = Double((rect.width+rect.height+rect.maxX-x)/perimeterLength)
+                let lowerHeight = 5 + reach * Self.wave(bottom,time:time,speed:speed,audio:energy)
+                bars.append((Path(roundedRect:CGRect(x:x-barWidth/2,y:rect.maxY-lowerHeight,width:barWidth,height:lowerHeight),cornerRadius:barWidth/2),color(bottom)))
+            }
+            for y in stride(from:rect.minY+corner,through:rect.maxY-corner,by:gap) {
+                let right = Double((rect.width+y-rect.minY)/perimeterLength)
+                let left = Double((2*rect.width+rect.height+rect.maxY-y)/perimeterLength)
+                let rw = 5 + reach * Self.wave(right,time:time,speed:speed,audio:energy)
+                let lw = 5 + reach * Self.wave(left,time:time,speed:speed,audio:energy)
+                bars.append((Path(roundedRect:CGRect(x:rect.maxX-rw,y:y-barWidth/2,width:rw,height:barWidth),cornerRadius:barWidth/2),color(right)))
+                bars.append((Path(roundedRect:CGRect(x:rect.minX,y:y-barWidth/2,width:lw,height:barWidth),cornerRadius:barWidth/2),color(left)))
+            }
+            let intensity = brightness * (0.82 + energy*0.18)
             context.drawLayer { halo in
-                halo.addFilter(.blur(radius: max(1, glow * 0.5)))
-                halo.opacity = intensity * 0.85
-                for (path, color) in pieces { halo.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: thickness + glow * 0.95, lineCap: .butt)) }
+                halo.addFilter(.blur(radius:compact ? 5 : max(5,glow*0.18)))
+                halo.opacity = intensity * 0.8
+                for (path,color) in bars { halo.fill(path,with:.color(color)) }
             }
-            context.drawLayer { bloom in
-                bloom.addFilter(.blur(radius: max(1, glow * 0.14)))
-                bloom.opacity = intensity
-                for (path, color) in pieces { bloom.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: thickness * 2, lineCap: .butt)) }
+            context.drawLayer { core in
+                core.opacity = intensity
+                for (path,color) in bars { core.fill(path,with:.color(color)) }
+                for i in 0..<112 {
+                    let fraction = Double(i)/112
+                    let piece = perimeter.trimmedPath(from:fraction,to:min(1,fraction+1/112.0+0.0001))
+                    core.stroke(piece,with:.color(color(fraction)),style:StrokeStyle(lineWidth:max(2,thickness*0.65),lineCap:.butt))
+                }
             }
-            for (path, color) in pieces {
-                context.stroke(path, with: .color(color.opacity(intensity)), style: StrokeStyle(lineWidth: thickness, lineCap: .butt))
-            }
-            context.stroke(perimeter, with: .color(.white.opacity(intensity * 0.5)), style: StrokeStyle(lineWidth: max(0.7, thickness * 0.14)))
+            context.stroke(perimeter,with:.color(.white.opacity(intensity*0.5)),style:StrokeStyle(lineWidth:0.8))
         }
     }
 }

@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @ObservedObject var studio = Studio.shared
     init() {
-        if CommandLine.arguments.contains("--self-test") { Self.runTests(); LyricsTests.runMatching(); RegressionTests.run(); exit(0) }
+        if CommandLine.arguments.contains("--self-test") { Self.runTests(); LyricsTests.runMatching(); RegressionTests.run(); PresentationTests.run(); exit(0) }
         if CommandLine.arguments.contains("--lookup-tests") {
             Task.detached { await LyricsTests.runNetworkFixtures(); exit(0) }; dispatchMain()
         }

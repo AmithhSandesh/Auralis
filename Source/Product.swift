@@ -128,7 +128,7 @@ import IOKit.ps
         switch name {
         case "Ambient": p.motion = "Flow"; p.brightness = 0.6; p.glow = 36; p.thickness = 5; p.lyrics = true; p.card = true
         case "Focus": p.motion = "Still"; p.brightness = 0.25; p.glow = 16; p.thickness = 3; p.lyrics = false; p.card = false
-        case "Disco": p.motion = "Disco"; p.brightness = 0.9; p.glow = 56; p.thickness = 8; p.discoSpeed = 1.2; p.lyrics = true; p.card = true
+        case "Disco": p.paletteStyle = "Vivid"; p.autoColor = true; p.motion = "Disco"; p.brightness = 0.9; p.glow = 56; p.thickness = 8; p.discoSpeed = 2.0; p.lyrics = true; p.card = true
         case "Cinema": p.motion = "Flow"; p.brightness = 0.45; p.glow = 32; p.thickness = 4; p.lyrics = false; p.card = true
         case "Night": p.motion = "Still"; p.brightness = 0.15; p.glow = 10; p.thickness = 2; p.lyrics = false; p.card = false
         default:

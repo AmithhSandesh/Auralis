@@ -8,7 +8,7 @@ struct ScreenProfile: Codable, Equatable {
 }
 struct PreferenceSnapshot: Codable, Equatable {
     var enabled = true; var lights = true; var lyrics = true; var card = true; var autoColor = true
-    var motion = "Flow"; var style = "Ship"; var thickness = 8.0; var glow = 56.0
+    var motion = "Flow"; var style = "Karaoke"; var thickness = 8.0; var glow = 56.0
     var brightness = 1.0; var fontSize = 38.0; var vertical = 0.53; var horizontal = 0.5
     var discoSpeed = 1.0; var display = "All displays"; var keepAwake = false
     var primary = [0.57,0.42,1.0]; var secondary = [0.16,0.8,0.83]
@@ -25,10 +25,10 @@ struct PreferenceSnapshot: Codable, Equatable {
         p.thickness = clamp(p.thickness,1,24,8); p.glow = clamp(p.glow,0,100,56)
         p.brightness = clamp(p.brightness,0.1,1,1); p.fontSize = clamp(p.fontSize,22,64,38)
         p.vertical = clamp(p.vertical,0.1,0.8,0.53); p.horizontal = clamp(p.horizontal,0.15,0.85,0.5)
-        p.discoSpeed = clamp(p.discoSpeed,0.25,2.5,1); p.sensitivity = clamp(p.sensitivity,0.2,3,1)
+        p.discoSpeed = clamp(p.discoSpeed,0.5,5,2); p.sensitivity = clamp(p.sensitivity,0.2,3,1)
         p.horizontalMargin = clamp(p.horizontalMargin,0,40,4); p.cornerRadius = clamp(p.cornerRadius,0,60,16)
         if !["Still","Flow","Music","Disco"].contains(p.motion) { p.motion = "Flow" }
-        if !["Ship","Fisheye","Fisheye Visual","Visual"].contains(p.style) { p.style = "Ship" }
+        if !["Karaoke","Neon","Cinema","Glass"].contains(p.style) { p.style = "Karaoke" }
         if !["Accurate","Vivid"].contains(p.paletteStyle) { p.paletteStyle = "Vivid" }
         if !["Music player","System audio"].contains(p.audioSource) { p.audioSource = "Music player" }
         if !["Loudness","Bass"].contains(p.audioResponse) { p.audioResponse = "Loudness" }

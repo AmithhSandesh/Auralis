@@ -76,7 +76,7 @@ struct Track: Equatable {
     @Published var autoColor = UserDefaults.standard.object(forKey: "autoColor") as? Bool ?? true { didSet { save(); extractPalette() } }
     @Published var motion = UserDefaults.standard.object(forKey: "motion") as? String ?? "Flow" { didSet { save() } }
     @Published var discoSpeed = UserDefaults.standard.object(forKey: "discoSpeed") as? Double ?? 1.0 { didSet { save() } }
-    @Published var style = UserDefaults.standard.object(forKey: "style") as? String ?? "Ship" { didSet { save() } }
+    @Published var style = UserDefaults.standard.object(forKey: "style") as? String ?? "Karaoke" { didSet { save() } }
     @Published var thickness = UserDefaults.standard.object(forKey: "thickness") as? Double ?? 8 { didSet { save() } }
     @Published var glow = UserDefaults.standard.object(forKey: "glow") as? Double ?? 56 { didSet { save() } }
     @Published var brightness = UserDefaults.standard.object(forKey: "brightness") as? Double ?? 1.0 { didSet { save() } }
@@ -155,7 +155,12 @@ struct Track: Equatable {
     }
     init(defaults: UserDefaults = .standard, client: LyricsClient = LyricsClient(), cacheDirectory: URL? = nil) {
         self.defaults = defaults; self.lyricsClient = client; self.cacheOverride = cacheDirectory
-        restore(PreferenceSnapshot.load(from:defaults))
+        var restored = PreferenceSnapshot.load(from:defaults)
+        if defaults.integer(forKey:"lyricsLayoutVersion") < 1 {
+            restored.style = "Karaoke"; restored.discoSpeed = max(2,restored.discoSpeed)
+            restored.write(to:defaults); defaults.set(1,forKey:"lyricsLayoutVersion")
+        }
+        restore(restored)
         scenes = defaults.data(forKey:"scenes.v2").flatMap { try? JSONDecoder().decode([SavedScene].self,from:$0) } ?? []
         lyricChoices = defaults.data(forKey:"lyricChoices.v2").flatMap { try? JSONDecoder().decode([String:LyricsRecord].self,from:$0) } ?? [:]
         selectedTab = setupComplete ? "Lighting" : "Setup"
@@ -299,7 +304,7 @@ struct Track: Equatable {
             lyricStatus = "\(kind) lyrics · \(result.source)" + (cached ? " · Cached" : " · Online")
         } else { lyricStatus = "Lyrics found · \(result.source) · Untimed reading mode" + (cached ? " · Cached" : "") }
     }
-    func vividPreset() { brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; if motion != "Disco" { motion = "Flow" } }
+    func vividPreset() { paletteStyle = "Vivid"; brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; if motion != "Disco" { motion = "Flow" } }
     func setLyricStatus(cached: Bool) {
         let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced lyrics" : "Line-synced lyrics"
         lyricStatus = lines.isEmpty ? "No timed lyrics found" : kind + (cached ? " · Saved locally" : " · LRCLIB")

@@ -1,11 +1,19 @@
-# Auralis 2.0 — reliability and everyday controls
+# Auralis 2.1 — moving Disco and complete lyrics
 
 A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later. This update fixes the reproducible audit findings and adds setup diagnostics, preset management, recording selection, real online word-data support, audio improvements and Mac integration controls.
+
+## New in 2.1
+
+- Fast flowing color chases and rising/falling bars on all four edges, using the song artwork palette. Disco selects vivid colors and a 2× default speed; speed adjusts from 0.5× to 5×.
+- Complete lyric lines with measured wrapping and full canonical text, even when word timing is incomplete. Previous/current/next lines stay clear of the player card.
+- Karaoke, Neon, Cinema and Glass styles with stronger contrast.
+- If Reduce Motion keeps Disco still, Lighting shows an explicit **Enable animation in Auralis** button. This changes only the app preference.
+- Wave animation works without capture; optional audio adds real audio energy. Provider timing and lyric coverage still vary by recording.
 
 ## Install / update
 
 1. Quit older copies of Auralis using its menu-bar icon or Command-Q in its window.
-2. Open **Auralis-2.0-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
+2. Open **Auralis-2.1-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
 3. Open the copy in Applications. Visit **Setup** to check player, Automation, lyrics and optional audio response.
 4. Open desktop Apple Music or Spotify and play a song. Allow Automation when macOS asks.
 5. Audio capture is optional. Enable it only if you want real audio-reactive lighting, and approve the system permission yourself.

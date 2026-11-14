@@ -16,7 +16,7 @@ enum RegressionTests {
             let rgb = [Double(c.redComponent),Double(c.greenComponent),Double(c.blueComponent)]
             check(zip(rgb,expected[key]!).allSatisfy{abs($0-$1)<0.001},"Restore \(key) without overwriting other saved colors")
         }
-        model.discoSpeed = 1.75; model.style = "Visual"; model.horizontal = 0.63
+        model.discoSpeed = 1.75; model.style = "Neon"; model.horizontal = 0.63
         model.profiles["test-display"] = .init(lights:false,lyrics:true,card:false,horizontal:0.4,vertical:0.6)
         let restored = Studio(defaults:store)
         var roundTrip = restored.snapshot(); let original = model.snapshot()
