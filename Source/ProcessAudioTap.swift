@@ -4,12 +4,44 @@ import CoreAudio
 import AudioToolbox
 
 /// Audio-only backend: no display/window enumeration or screen stream.
-@MainActor final class ProcessAudioTap {
+private final class AudioHALResult<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T,Error>?
+    init(_ continuation: CheckedContinuation<T,Error>) { self.continuation = continuation }
+    func finish(_ result: Result<T,Error>) -> Bool {
+        lock.lock(); let pending = continuation; continuation = nil; lock.unlock()
+        guard let pending else { return false }; pending.resume(with:result); return true
+    }
+}
+final class AudioHALWorker: @unchecked Sendable {
+    private let queue = DispatchQueue(label:"Auralis.AudioHAL")
+    func run<T>(timeout: Double = 8,_ work: @escaping () throws -> T,abandoned: (() -> Void)? = nil) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            let result = AudioHALResult(continuation)
+            let deadline = DispatchWorkItem {
+                _ = result.finish(.failure(NSError(domain:"Auralis.AudioHAL",code:4,userInfo:[NSLocalizedDescriptionKey:"The audio device did not respond in time. Start music, check audio permission, then Retry audio."])))
+            }
+            DispatchQueue.global().asyncAfter(deadline:.now()+max(0.001,timeout),execute:deadline)
+            queue.async {
+                let value = Result { try work() }
+                if !result.finish(value) { abandoned?() }
+                deadline.cancel()
+            }
+        }
+    }
+}
+final class ProcessAudioTap: @unchecked Sendable {
+    private let worker = AudioHALWorker()
     private var tap: AudioObjectID = 0
     private var aggregate: AudioObjectID = 0
     private var io: AudioDeviceIOProcID?
     @available(macOS 14.2, *)
-    func start(bundleID: String?,queue: DispatchQueue,samples: @escaping @Sendable ([[Float]],Double) -> Void) throws {
+    func start(bundleID: String?,queue: DispatchQueue,samples: @escaping @Sendable ([[Float]],Double) -> Void) async throws {
+        try await worker.run({ try self.startBlocking(bundleID:bundleID,queue:queue,samples:samples) },abandoned:{ self.stopBlocking() })
+    }
+    @available(macOS 14.2, *)
+    private func startBlocking(bundleID: String?,queue: DispatchQueue,samples: @escaping @Sendable ([[Float]],Double) -> Void) throws {
+        precondition(!Thread.isMainThread,"Core Audio HAL must not block the app UI")
         func checked(_ status: OSStatus,_ operation: String) throws {
             if status != noErr { throw NSError(domain:"Auralis.AudioTap",code:Int(status),userInfo:[NSLocalizedDescriptionKey:"\(operation) failed (\(status)). Check System Audio Recording Only permission."]) }
         }
@@ -62,9 +94,12 @@ import AudioToolbox
                 if !channels.isEmpty { samples(channels,sampleRate) }
             },"Audio callback")
             try checked(AudioDeviceStart(aggregate,io),"Start audio-only capture")
-        } catch { stop(); throw error }
+        } catch { stopBlocking(); throw error }
     }
-    @available(macOS 14.2, *) func stop() {
+    @available(macOS 14.2, *) func stop() async {
+        try? await worker.run { self.stopBlocking() }
+    }
+    @available(macOS 14.2, *) private func stopBlocking() {
         if aggregate != 0 {
             if let io { AudioDeviceStop(aggregate,io); AudioDeviceDestroyIOProcID(aggregate,io) }
             AudioHardwareDestroyAggregateDevice(aggregate)

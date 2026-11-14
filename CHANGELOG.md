@@ -2,6 +2,12 @@
 
 Saved releases, oldest to newest in Git history. Latest releases are listed first below.
 
+## [2.3.1](docs/releases/v2.3.1.md) — Functional audit fixes
+
+- Preserve animation mode during vivid adjustments; retain capture failures; bound off-main Core Audio startup/stop.
+- 90 automated checks and documented live functional audit.
+- [Full results and remaining limits](docs/validation/Auralis-2.3.1-Functional-Audit.md).
+
 ## [2.3](docs/releases/v2.3.md) — Crash isolation and native audio-only capture
 
 - Separately signed scripting helper; native Core Audio taps; serialized capture recovery.

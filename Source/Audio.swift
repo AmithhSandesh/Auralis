@@ -58,7 +58,7 @@ class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
         if #available(macOS 14.2, *) {
             let tap = ProcessAudioTap()
             queue.sync { self.dsp = AudioDSP(); self.rhythm = RhythmFollower(); self.lastPublished = 0 }
-            try tap.start(bundleID:bundleID,queue:queue) { [weak self] channels,rate in
+            try await tap.start(bundleID:bundleID,queue:queue) { [weak self] channels,rate in
                 self?.process(channels,sampleRate:rate,isCurrent:{ meter in meter.processTap === tap })
             }
             processTap = tap; return
@@ -86,7 +86,7 @@ class AudioMeter: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
         catch { if stream === capture { stream = nil }; throw error }
     }
     @MainActor func stop() async {
-        if #available(macOS 14.2, *), let processTap { self.processTap = nil; processTap.stop() }
+        if #available(macOS 14.2, *), let processTap { self.processTap = nil; await processTap.stop() }
         let previous = stream; stream = nil
         try? await previous?.stopCapture(); onLevel?(0); onRhythm?(RhythmFrame())
     }

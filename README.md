@@ -14,7 +14,13 @@
 
 Auralis is an original, subscription-free SwiftUI/AppKit music companion for **Apple silicon Macs running macOS 14 or later**. It pairs the desktop Apple Music or Spotify app with flowing screen-edge light, artwork-derived colors, full-line lyrics and a floating now-playing card.
 
-**Current version: 2.3.** Personal builds are ad-hoc signed and **not Apple-notarized**. Historical releases are archived for traceability; use the latest build for fixes. Intel Macs and browser players are not supported by these binaries.
+**Current version: 2.3.1.** Personal builds are ad-hoc signed and **not Apple-notarized**. Historical releases are archived for traceability; use the latest build for fixes. Intel Macs and browser players are not supported by these binaries.
+
+## 2.3.1 functional audit
+
+The latest maintenance patch preserves Music/Still mode when applying the vivid appearance preset, retains actionable capture errors, and runs Core Audio lifecycle calls off the UI thread with bounded waits. The installed patch passes **90 automated checks**. Live app tests covered lyric styles, lighting modes/presets, settings export/import, shortcuts, presentation mode and both audio sources.
+
+One native audio startup timed out, then recovered through source switching. The UI now remains responsive and offers Retry audio. Spotify and physical hardware/power scenarios remain partly unverified. Read the [full functional audit](docs/validation/Auralis-2.3.1-Functional-Audit.md) for the exact pass/limitation matrix.
 
 ## 2.3 reliability repair
 
@@ -42,7 +48,7 @@ The audio follower reacts to energy and onset activity; it is **not a guaranteed
 
 ## Install and start
 
-1. Download **Auralis-2.3-AppleSilicon.dmg** from the [latest release](https://github.com/AmithhSandesh/Auralis/releases/latest).
+1. Download **Auralis-2.3.1-AppleSilicon.dmg** from the [latest release](https://github.com/AmithhSandesh/Auralis/releases/latest).
 2. Quit older copies, open the DMG and drag **Auralis.app** into **Applications**, replacing the previous copy.
 3. Open Auralis, start a song in desktop **Apple Music** or **Spotify**, and approve macOS Automation when requested.
 4. Choose **Lighting → Disco → Enable audio** for automatic fast/slow response. Keep **Music player only** selected and approve the capture permission yourself.
@@ -82,7 +88,7 @@ The build script compiles the bundled Yams/libyaml sources, builds the app, sign
 ./Auralis.app/Contents/MacOS/Auralis --capture-tests
 ```
 
-Version 2.3 has **83 passing deterministic checks** covering parsing, matching, stale-response handling, preferences, stereo audio, word timing, lyric fitting, rhythm behavior, player selection, isolated scripting IPC and asynchronous capture lifecycle changes. The provider fixture checks do not require live service calls. [Validation details](docs/validation/Auralis-2.3-Validation.md) distinguish automated checks from live observations.
+Version 2.3.1 has **90 passing deterministic checks** covering parsing, matching, stale-response handling, preferences, stereo audio, word timing, lyric fitting, rhythm behavior, player selection, isolated scripting IPC and asynchronous capture lifecycle changes. The provider fixture checks do not require live service calls. [Validation details](docs/validation/Auralis-2.3-Validation.md) distinguish automated checks from live observations.
 
 Apple Music’s live word-synced display and Aurora controls were visually checked. **Spotify live playback remains unverified**; its selection logic has fixture coverage. Live Apple Music capture was verified with the new audio-only backend. The macOS 14.0/14.1 fallback and 14.2–25 process-ID selection branch were not live-tested on the macOS 27 development Mac. Signing verification does not imply Apple notarization.
 

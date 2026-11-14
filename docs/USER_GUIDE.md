@@ -1,8 +1,12 @@
-# Auralis 2.3 — crash isolation and audio recovery
+# Auralis 2.3.1 — crash isolation and audio recovery
 
 A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later. This update fixes the reproducible audit findings and adds setup diagnostics, preset management, recording selection, real online word-data support, audio improvements and Mac integration controls.
 
-## New in 2.3
+## New in 2.3.1
+
+Vivid appearance adjustments preserve your chosen animation mode. Native audio start/stop runs off the UI thread; long HAL waits return a retryable timeout rather than freezing the app. Capture errors survive pause/resume until retry/success. 90 automated checks pass. If an audio-device timeout occurs, use Retry audio or briefly select All system audio, then return to Music player only. Provider, hardware and OS behavior still limit universal live verification.
+
+## Previous 2.3 repair
 
 - Music scripting now runs on the main thread of a **separate bundled helper process**, rather than inside the SwiftUI app. This replaces the incomplete 2.2 threading workaround after a recurring UI main-executor crash was reported. Helper errors/timeouts return a recoverable connection status.
 - On macOS 14.2+, a **Core Audio process tap** captures only audio. It does not enumerate windows or start a screen stream. Music-player-only and system-audio modes remain available. macOS 14.0/14.1 retain a ScreenCaptureKit fallback.
@@ -38,7 +42,7 @@ The earlier 2.2 threading change did not eliminate the reported crash. Version 2
 ## Install / update
 
 1. Quit older copies of Auralis using its menu-bar icon or Command-Q in its window.
-2. Open **Auralis-2.3-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
+2. Open **Auralis-2.3.1-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
 3. Open the copy in Applications. Visit **Setup** to check player, Automation, lyrics and optional audio response.
 4. Open desktop Apple Music or Spotify and play a song. Allow Automation when macOS asks.
 5. Audio capture is optional. Enable it only if you want real audio-reactive lighting, and approve the system permission yourself.

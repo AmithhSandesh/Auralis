@@ -66,6 +66,7 @@ struct Track: Equatable {
     var currentAudioTarget: String?
     var previousAudioLevel = 0.0
     var audioRetry = Date.distantPast
+    var audioFailure: String?
     var lastAudioSample = Date.distantPast
     var audioStartedAt = Date.distantPast
     var initializedServices = false
@@ -173,7 +174,7 @@ struct Track: Equatable {
         meter.onSamples = { [weak self] in self?.lastAudioSample = Date() }
         meter.onError = { [weak self] message in
             guard let self else { return }
-            self.audioActive = false; self.currentAudioTarget = nil; self.audioStatus = message
+            self.audioActive = false; self.currentAudioTarget = nil; self.audioFailure = message; self.audioStatus = message
             if self.audioRequested { self.audioRetry = .distantFuture }
         }
         isRestoring = false
@@ -313,7 +314,7 @@ struct Track: Equatable {
             lyricStatus = "\(kind) lyrics · \(result.source)" + (cached ? " · Cached" : " · Online")
         } else { lyricStatus = "Lyrics found · \(result.source) · Untimed reading mode" + (cached ? " · Cached" : "") }
     }
-    func vividPreset() { paletteStyle = "Vivid"; brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true; if motion != "Disco" { motion = "Flow" } }
+    func vividPreset() { paletteStyle = "Vivid"; brightness = 1; thickness = 8; glow = 56; lights = true; enabled = true;  }
     func setLyricStatus(cached: Bool) {
         let kind = lines.contains { !$0.words.isEmpty } ? "Word-synced lyrics" : "Line-synced lyrics"
         lyricStatus = lines.isEmpty ? "No timed lyrics found" : kind + (cached ? " · Saved locally" : " · LRCLIB")

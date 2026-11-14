@@ -96,6 +96,7 @@ import IOKit.ps
         if !audioBusy { scheduleAudioReconcile() }
     }
     func retryAudio() {
+        audioFailure = nil
         audioRetry = .distantPast
         if audioActive { currentAudioTarget = "restart" }
         if !audioRequested { audioRequested = true }
@@ -108,6 +109,8 @@ import IOKit.ps
         if !transition {
             if !audioCanRun {
                 audioStatus = audioRequested ? "Audio waiting · \(audioSuspensionReason ?? "Waiting for capture")" : "Audio capture is off"
+            } else if !audioActive, let audioFailure {
+                audioStatus = audioFailure
             } else if audioActive {
                 if lastAudioSample < audioStartedAt && Date().timeIntervalSince(audioStartedAt) > 4 {
                     audioStatus = "Capture connected but no audio buffers arrived · Try Retry audio or All system audio"
@@ -138,7 +141,7 @@ import IOKit.ps
                     if !self.audioCanRun || requestedTarget != (self.desiredAudioTarget ?? "system") {
                         await self.meter.stop(); return
                     }
-                    self.audioActive = true; self.currentAudioTarget = requestedTarget
+                    self.audioActive = true; self.audioFailure = nil; self.currentAudioTarget = requestedTarget
                     self.audioStartedAt = Date(); self.lastAudioSample = .distantPast
                     self.audioStatus = "Audio connected · Waiting for the first samples"
                 } catch {
@@ -146,7 +149,8 @@ import IOKit.ps
                     // Permission/start failures require an explicit retry, not a 15-second prompt loop.
                     self.audioRetry = .distantFuture
                     let failure = error as NSError
-                    self.audioStatus = "Audio unavailable: \(failure.localizedDescription) (\(failure.domain) \(failure.code)). Check capture permission, then Retry audio."
+                    self.audioFailure = "Audio unavailable: \(failure.localizedDescription) (\(failure.domain) \(failure.code)). Check capture permission, then Retry audio."
+                    self.audioStatus = self.audioFailure!
                 }
             }
         }

@@ -91,6 +91,10 @@ enum RegressionTests {
         check(!model.audioCanRun,"Locked state cannot keep audio capture active")
         model.locked = false; model.reduceMotion = false; model.applyScene("Disco"); model.vividPreset()
         check(model.motion=="Disco" && model.brightness==1,"Presets apply and vivid adjustment preserves Disco")
+        model.motion = "Music"; model.track.playing = true; model.vividPreset()
+        check(model.motion == "Music" && model.audioCanRun,"Vivid appearance adjustment preserves Music mode and eligible audio response")
+        model.motion = "Still"; model.vividPreset()
+        check(model.motion == "Still" && !model.audioCanRun,"Vivid appearance adjustment preserves intentionally static lighting")
         var bad = model.snapshot(); bad.brightness = 100; bad.glow = -9; bad.primary = [0,1]; bad.pauseShortcut = "invalid"
         let safe = bad.validated()
         check(safe.brightness==1 && safe.glow==0 && safe.primary.count==3 && safe.pauseShortcut=="Command Shift L","Imported settings validate bounds and supported values")
@@ -107,6 +111,6 @@ enum RegressionTests {
         let path = ScreenEdge(radius:16,notch:CGSize(width:180,height:32)).path(in:CGRect(x:0,y:0,width:1440,height:900))
         check(!path.contains(CGPoint(x:720,y:10)) && path.contains(CGPoint(x:720,y:50)),"Notch contour excludes camera area while retaining display content")
         model.shutdown(); restored.shutdown()
-        print("All 29 reliability/product regression checks passed.")
+        print("All 31 reliability/product regression checks passed.")
     }
 }

@@ -31,6 +31,16 @@ enum CaptureTests {
     }
     @MainActor static func run() async {
         let check = LyricsTests.check
+        let worker = AudioHALWorker()
+        let offMain = try! await worker.run { !Thread.isMainThread }
+        check(offMain,"Core Audio lifecycle work executes away from the UI thread")
+        let recovered = try? await worker.run { () throws -> Bool in throw NSError(domain:"HALFixture",code:1) }
+        let next = try! await worker.run { 42 }
+        check(recovered == nil && next == 42,"Core Audio worker propagates a failure and remains usable for retry")
+        let timeoutStart = Date()
+        let timedOut = try? await worker.run(timeout:0.01,{ Thread.sleep(forTimeInterval:0.1); return 1 })
+        let afterTimeout = try! await worker.run { 2 }
+        check(timedOut == nil && afterTimeout == 2 && Date().timeIntervalSince(timeoutStart) < 1,"A stalled Core Audio operation times out without blocking the UI or corrupting later completion")
         let name = "local.auralis.capture-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName:name)!
         defer { defaults.removePersistentDomain(forName:name) }
@@ -50,11 +60,15 @@ enum CaptureTests {
         await settle()
         check(!model.audioActive && !model.audioBusy && model.audioRetry == .distantFuture,"Permission failure ends busy state and blocks automatic prompt loops")
         check(model.audioStatus.contains("Permission denied") && model.audioStatus.contains("-3801"),"Capture failure retains its actionable error and code")
+        model.track.playing = false; model.scheduleAudioReconcile(); await settle()
+        model.track.playing = true; model.scheduleAudioReconcile(); await settle()
+        check(model.audioStatus.contains("Permission denied") && model.audioStatus.contains("-3801"),"Pause/resume cannot hide an unresolved capture failure behind a stale waiting message")
         let before = meter.starts
         for _ in 0..<15 { model.scheduleAudioReconcile() }; await settle()
         check(meter.starts == before,"Polling after denial does not request capture again")
         model.retryAudio(); await settle()
         check(meter.starts == before+1,"Explicit retry starts a fresh capture attempt")
+        check(model.audioFailure == nil,"Explicit retry clears the previous capture failure")
         model.audioSource = "System audio"; meter.finish(); await settle()
         check(!model.audioActive && meter.stops == 2,"A target change during start discards the stale stream")
         // Reconciliation automatically begins the new target after the old one completes.
@@ -64,6 +78,6 @@ enum CaptureTests {
         model.toggleAudio(); await settle()
         check(!model.audioActive && meter.stops == 3,"Disabling active capture stops the stream")
         model.initializedServices = false
-        print("All 11 asynchronous capture lifecycle checks passed.")
+        print("All 16 asynchronous capture lifecycle checks passed.")
     }
 }
