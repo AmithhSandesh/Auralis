@@ -1,108 +1,115 @@
-# Auralis 1.2 — flowing Disco lights + automatic lyrics
+# Auralis 2.0 — reliability and everyday controls
 
-A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later.
+A native, subscription-free music companion for Apple silicon Macs with macOS 14 or later. This update fixes the reproducible audit findings and adds setup diagnostics, preset management, recording selection, real online word-data support, audio improvements and Mac integration controls.
 
 ## Install / update
 
-1. Quit every running copy of Auralis from its menu-bar icon (or press Command-Q in its window).
-2. Open **Auralis-1.2-AppleSilicon.dmg**.
-3. Drag **Auralis.app** into **Applications**. Replace the older copy if prompted.
-4. Open the copy in Applications. Open the desktop Spotify or Apple Music app and play a song.
-5. Allow Automation if macOS asks. A rebuilt personal app may need approval again.
+1. Quit older copies of Auralis using its menu-bar icon or Command-Q in its window.
+2. Open **Auralis-2.0-AppleSilicon.dmg** and drag **Auralis.app** into **Applications**, replacing the older copy.
+3. Open the copy in Applications. Visit **Setup** to check player, Automation, lyrics and optional audio response.
+4. Open desktop Apple Music or Spotify and play a song. Allow Automation when macOS asks.
+5. Audio capture is optional. Enable it only if you want real audio-reactive lighting, and approve the system permission yourself.
 
-No lyric import, account, activation, purchase or subscription is required for automatic online lyrics. Internet is required for uncached songs. Browser-based Spotify is not supported.
+This delivered build is **ad-hoc signed, not Apple-notarized**. The Mac used to build it has no valid Developer ID signing identity. If macOS blocks launch, review the source and use **System Settings → Privacy & Security → Open Anyway**. Do not disable Gatekeeper. Rebuilt personal apps may require Automation/capture approval again.
 
-This is an ad-hoc signed personal build, not an Apple-notarized commercial release. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** after reviewing the source. Do not disable Gatekeeper. Copy the app out of the disk image before granting permissions.
+No user account, activation, software subscription or lyric import is required for automatic online lyrics. Browser-based players are not supported.
 
-## New in 1.2: Disco lighting
+## Audit fixes
 
-Select **Lighting → Animation → Disco**. The new mode sits alongside Still, Flow and Music; it does not replace them. It is also available from the waveform menu-bar icon under **Lighting mode**.
+- Preferences restore from one complete snapshot; color restoration cannot overwrite the remaining saved colors.
+- Full band identities are preserved. Commas and ampersands no longer reduce “Earth, Wind & Fire” to “Earth.” Explicit feature credits can still be normalized conservatively.
+- Track identity includes player, stable player ID when available, metadata and recording duration. Different recordings do not share stale lyric/artwork state.
+- Timing adjustments are remembered per recording instead of leaking globally into other songs.
+- Both providers use the same numeric/HTTP-date Retry-After parser.
+- Audio processing combines all channels, including right-only stereo material, with attack/release smoothing.
+- Malformed/oversized lyric timestamps and oversized imports are bounded.
+- Old LRC files remain readable after identity migration. Downloaded and imported data are kept distinct for cache clearing.
 
-- Color bands flow continuously around the rounded screen bezel, including the corners.
-- Leave **Follow album artwork** enabled to use the current song's artwork hues. When the song changes, the palette follows the new artwork. If artwork is unavailable or that toggle is off, the existing Primary/Secondary colors are used.
-- **Flow speed** adjusts the travel rate from 0.25× to 2.50×. Mode and speed are saved between launches.
-- Brightness, thickness and glow continue to control the ribbon. Apply vivid preset increases its intensity without switching away from Disco.
-- Optional **Enable audio** adds a system-audio loudness pulse while preserving Disco mode. Without audio capture, the colors still flow and breathe gently; motion is not synchronized to the beat.
+## Music, lyrics and recording selection
 
-The mode was compiled, selected and visually inspected with Apple Music artwork. Existing parser, song-matching and lookup fixture checks passed. Audio capture was not re-tested for this update.
+The automatic path is LRCLIB exact lookup → relaxed lookup → ranked search → lyrics.ovh fallback. The app prefers real word-timed data when returned by the service and otherwise uses real line timing. It reads LRCLIB's documented **Lyricsfile YAML** format through the bundled Yams parser, including word spacing, Unicode and end times.
 
-## What's fixed in 1.1
+A running-app check successfully displayed online word-timed lyrics for the selected Apple Music track. Availability still depends on each provider and recording. Missing word timing is never invented, and there is no guarantee of coverage for every song.
 
-The first build stopped after a strict LRCLIB title/artist/album/duration match failed. Version 1.1 automatically:
+The Lyrics tab contains:
 
-1. Tries an exact LRCLIB lookup.
-2. Retries without restrictive album and duration parameters.
-3. Searches cleaned song/artist metadata and ranks matching recordings.
-4. Uses **lyrics.ovh** as a second online source when LRCLIB has no usable lyrics.
-5. Saves the result locally and retries temporary failures with backoff. Rate-limit responses are respected.
+- Word/line/untimed source status.
+- Per-song timing adjustment; positive values advance timed lyrics.
+- A static full-text reader for timed and untimed results.
+- Manual title/artist search, recording lengths and a remembered **Use** choice.
+- Optional enhanced LRC or Lyricsfile YAML import, up to 2 MB.
+- Manual untimed reading pages by default. Optional automatic reading pages spread across the track duration; this is explicitly not synchronization to the singer.
 
-Search matching rejects the wrong artist, live/remix title differences and substantially different track durations. It handles common feature-credit and album-edition differences.
+Untimed lyrics remain readable without pretending to be karaoke. Instrumental/error notices fade from the desktop after the initial notice period; their status remains in the app. Paused playback retains the current lyrics. New song changes cancel old requests, and the model rejects late results from previous recordings.
 
-The current song tested in Apple Music, **Take What You Need — The Chainsmokers**, had no LRCLIB entry but did have lyrics through lyrics.ovh. Version 1.1 fetched and displayed those in the running app without importing a file. A separate live lookup verified timed lyric retrieval.
+## Lighting, presets and layout
 
-## How lyrics display
+Choose **Still**, **Flow**, **Music** or **Disco**. Disco moves color ribbons around the bezel; optional live audio adds a loudness/bass pulse. Its speed, thickness, glow and brightness remain adjustable.
 
-- **Timed lyrics available:** lines follow playback automatically. If enhanced LRC word timestamps exist, words highlight individually. The app never guesses sung word timings.
-- **Only untimed lyrics available:** the lyrics appear in clearly labeled **reading mode**. Automatic reading pages change every 12 seconds of playback; this is a reading aid and does **not** follow the singer. Turn automatic paging off and use Previous/Next in the Lyrics tab if preferred. The full text is available in the scrollable reader.
-- **Nothing published by the sources yet:** a visible status explains the failure and the app retries automatically; it no longer silently leaves an unexplained blank canvas.
-- **During an intro:** a countdown shows when timed lyrics begin.
-- **Paused playback:** loaded lyrics remain visible.
+Artwork palettes use dominant-color grouping. Select **Accurate** for restrained artwork colors or **Vivid** for brighter saturated hues. Changes crossfade over about one second; Reduce Motion removes that transition.
 
-Provider coverage varies. Internet access cannot guarantee that every song has published lyrics or real synchronization data. Imported enhanced LRC files remain an optional way to supply word timing, not a requirement for online lyric fetching. This build reads LRCLIB's LRC field and does not parse its separate Lyricsfile YAML field.
+Built-in presets: **Ambient**, **Focus**, **Disco**, **Cinema**, **Night**. Save named custom presets and export/import a settings JSON file from Lighting. Imported values are validated. Presets change the visual scene without enabling login items or granting permissions.
 
-Successful timed results are cached for up to seven days; untimed results are rechecked after ten minutes. Failures retry after 30 seconds, increasing to eight minutes; a longer provider rate-limit delay takes precedence. Retry lookup forces a refresh while still respecting provider limits. Results from a cancelled previous-song lookup cannot replace the new song.
+Settings includes corner radius, edge inset and an explicit lyric-position edit mode. In edit mode, drag the lyrics on screen, then click **Done** at the top or **Finish editing** in Settings. Normal overlays remain click-through. Presentation/hidden states exit editing automatically.
 
-## Brighter lighting
+The border uses public notch/safe-area metadata where available. Its geometry is tested; physical behavior on a notched Mac still needs testing. No software can illuminate the camera cutout itself.
 
-Version 1.1 upgrades the muted 1.0 appearance to the **vivid preset** once: 100% brightness, 8 px core, glow 56 and Flow animation. Custom changes after this upgrade are preserved. Use **Lighting → Apply vivid preset** to restore it at any time.
+Display selection uses stable UUIDs instead of display names. Configure lighting, lyrics and player visibility per display. Disconnecting a selected monitor falls back to the main screen without forgetting the selected monitor, so reconnection can restore it. Physical multi-monitor reconnect behavior still needs testing.
 
-The edge now has a bright color core, a white-hot fine highlight, a near bloom and a broad halo. Artwork hues are boosted to full brightness and rich saturation. Quiet audio no longer makes Music mode nearly disappear. Music mode without audio permission uses a gentle flowing glow.
+## Audio response
 
-For real audio response, choose **Lighting → Enable audio** and approve system audio/screen capture if macOS asks. You may need to quit and reopen after changing permission. Audio is measured live; no microphone is used and no audio is recorded or uploaded. This is loudness/transient response, not BPM analysis.
+Audio is off until explicitly enabled in the app. Select **Music player only** to isolate the currently selected desktop Music/Spotify process, or **All system audio** to include other apps. The app supports smoothed **Loudness** and **Bass energy** responses plus sensitivity adjustment. Bass energy is not a BPM estimator or a promise of exact beat tracking.
 
-## Controls
+An enabled request becomes **armed** while playback is paused or visuals are hidden. Capture suspends during pause, presentation mode, lock and sleep, and is reconciled when active playback/visibility returns. Permission revocation produces a status instead of silently claiming to listen. Switching source or player restarts the capture filter when needed.
 
-- **Lighting:** Still, Flow or Music; thickness, glow, brightness and colors; artwork palette; optional audio response; display selection.
-- **Lyrics:** styles, text size, screen position, lyric/highlight colors, timing offset, reading controls and a full lyric reader. Positive offset advances timed lyrics.
-- **Playback:** previous/play-pause/next, floating player card and permission shortcuts. The playing app takes priority; Spotify wins if both players are playing.
-- **Menu bar:** pause visuals, toggle layers, reopen settings or quit.
-- **Try preview:** original sample text with sample word timing. Preview is not a real song or a coverage promise.
+No microphone, audio recording or audio upload. The ScreenCaptureKit stream receives audio buffers only; no screen images are processed or saved. macOS may display its capture indicator while the feature is active.
 
-Overlays ignore clicks so normal apps remain usable. Closing the settings window leaves Auralis running.
+## Everyday Mac controls
 
-## Remaining limits
+- The waveform menu contains layer toggles, presets, presentation mode and a compact Quick Controls window.
+- Default pause/resume: **Command-Shift-L**. Change it to Command-Option-L, Control-Option-L, or Disabled in Settings.
+- Default mode cycle: **Command-Shift-M**, active when shortcuts are enabled. Registration conflicts are reported in Settings. The native Controls menu provides the same commands.
+- Optional **Launch at login** uses macOS Service Management. Copy the app into Applications first; enable it yourself in Settings and approve Login Items if macOS asks.
+- Optional **Hide Dock icon** keeps menu-bar access.
+- Optional **Clickable floating player** uses a separate small panel, so the rest of the desktop still ignores overlay clicks.
+- **Presentation mode** explicitly hides every overlay. App exclusions accept bundle IDs. Automatic full-screen hiding uses visible window bounds and can vary by app; presentation mode is the reliable manual override.
 
-No secure lock-screen overlay; visuals appear over the unlocked desktop/apps. Fisheye styles approximate perspective with SwiftUI, not a Metal lens shader. No notch-specific contour, screen-color sampling, automatic updater, launch-at-login control or Intel binary. Word-level coverage depends on real word timestamps. Lumn/Verci visual parity is not claimed.
+## Energy and accessibility
 
-## Privacy
+Static scenes stop their animation clock when there is no changing lyric/player content. Animated scenes use 15 fps in Energy Saver, on battery or in system Low Power Mode; otherwise 30 fps. Player/lyric progress may still require updates. Player polling backs off while paused or absent and responds to available playback notifications.
 
-No analytics, telemetry, microphone, audio recording or audio upload. LRCLIB receives title, artist, album and duration during lookup; fallback requests send artist/title to lyrics.ovh. Spotify artwork is retrieved from the URL Spotify supplies; Music artwork is read locally when available. ScreenCaptureKit processes audio buffers only; no screen images are processed or saved.
+Hidden windows are ordered out. Audio publications are isolated from the general settings model and throttled; stereo/bass processing runs on its serial queue. Long-run battery/GPU measurements are not established by the short local checks.
 
-Preferences: macOS defaults domain `local.auralis.desktop`.
-Lyrics: `~/Library/Application Support/Auralis/Lyrics/` (LRC imports and cached JSON).
+Respect Reduce Motion is on by default and supplies a static lighting alternative. Standard settings remain keyboard-accessible. The full lyric reader is stable text, while desktop overlay text is hidden from accessibility traversal to avoid a constantly changing reading target. Full VoiceOver certification is not claimed.
 
-## Build and checks
+## Privacy, storage and diagnostics
 
-Source, original icon and original preview text are provided under MIT. No third-party code dependencies are required. Install Apple's command-line developer tools, then:
+No analytics or telemetry. Lyric lookup sends title/artist/album/duration to LRCLIB; fallback sends artist/title to lyrics.ovh. Spotify artwork comes from Spotify's supplied HTTPS URL; Music artwork is read locally.
+
+Preferences and named scenes are local in `local.auralis.desktop`. Per-recording corrections and choices may contain music metadata locally. Cache/imports live under `~/Library/Application Support/Auralis/Lyrics/`. Clear downloaded cache preserves manual imports and remembered recording choices.
+
+**Export diagnostics** writes app/OS and feature states, not song titles, lyric text, audio or credentials. Exporting is local; nothing is automatically sent to a developer.
+
+## Checks and distribution limits
+
+The update includes 48 deterministic checks: seven LRC parser checks, seven matching checks, 29 product/reliability regressions and five provider fixtures. Separate live tests verify timed lyrics and online fallback. Running-app checks covered Setup, presets, online word data, presentation controls and the pause shortcut.
+
+Testing used one Apple silicon Mac on macOS 27.2.1. Minimum deployment target is 14.0. Multiple physical displays, a notched display, actual older macOS installations, fresh permission grant/revocation, login registration and long-duration battery behavior remain validation tasks. Audio DSP is tested with fixtures; capture behavior needs permission-enabled testing on the normal setup.
+
+**External release work remains:** Developer ID signing and notarization require publisher credentials; signed automatic updates additionally require an update delivery service and a configured feed. Neither is silently simulated. The app reports its personal-build status. Secure lock-screen overlays remain unsupported and require a separate platform feasibility investigation.
+
+## Build from source
+
+Apple command-line developer tools are required. Yams 6.2.2 and its C YAML sources are vendored with license notices, so the build does not fetch dependencies. Original Auralis code remains MIT-licensed.
 
 ```sh
 ./build.sh
-./Auralis.app/Contents/MacOS/Auralis --lookup-tests
 ```
 
-Optional live network checks (two real provider lookups; no lyric text printed):
+This stages build inputs/cache outside the Documents folder, compiles static YAML libraries and the app, signs the personal build and runs deterministic checks. Live checks are optional:
 
 ```sh
 ./Auralis.app/Contents/MacOS/Auralis --live-lyrics-test
 ```
 
-Verification completed for 1.1:
-
-- Seven parser/synchronization checks.
-- Seven song-matching/text-cleanup checks.
-- Five deterministic online-lookup fixture checks, including fallback, rate limit and cancellation.
-- Two real internet lookup checks: synchronized lyrics and the selected Apple Music song's fallback.
-- Running app detected Apple Music and artwork, downloaded lyrics automatically, and displayed its reader.
-- Bright edge lighting visually inspected on macOS 27.2.1.
-
-System-audio capture, multiple physical displays and older macOS versions were not retested in this update. The build targets macOS 14 and later, but was tested on macOS 27.2.1.
+A publisher with credentials can use `release.sh`, setting `AURALIS_SIGN_IDENTITY` to an installed Developer ID identity and `AURALIS_NOTARY_PROFILE` to a configured notarytool keychain profile. It signs with hardened runtime and timestamp, submits the DMG, staples and validates the ticket. It does not enroll an account, purchase credentials or configure update hosting.

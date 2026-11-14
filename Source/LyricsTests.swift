@@ -20,7 +20,7 @@ enum LyricsTests {
         guard ok else { fputs("FAIL: \(title)\n", stderr); exit(1) }; print("PASS: \(title)")
     }
     static func runMatching() {
-        let query = LyricQuery(title: "A Light (feat. Guest)", artist: "Example & Guest", album: "Deluxe Edition", duration: 180)
+        let query = LyricQuery(title: "A Light (feat. Guest)", artist: "Example feat. Guest", album: "Deluxe Edition", duration: 180)
         let exact = LyricsRecord(trackName: "A Light", artistName: "Example", albumName: "Standard Edition", duration: 181, syncedLyrics: "[00:01]An original sample line", plainLyrics: "An original sample line", instrumental: false)
         check(SongMatch.score(exact, for: query) != nil, "Album and feature metadata differences still match")
         var wrong = exact; wrong.artistName = "Different Artist"

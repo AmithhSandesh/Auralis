@@ -1,23 +1,27 @@
 import Foundation
 
-struct LyricWord: Codable, Equatable, Sendable { var time: Double; var text: String }
+struct LyricWord: Codable, Equatable, Sendable { var time: Double; var text: String; var end: Double? = nil; var exactSpacing: Bool? = nil }
 struct LyricLine: Codable, Equatable, Identifiable, Sendable {
     var time: Double
     var text: String
     var words: [LyricWord]
+    var end: Double? = nil
     var id: Double { time }
 }
 enum LyricsParser {
     static func timestamp(_ s: String) -> Double? {
         let bits = s.split(separator: ":"); guard bits.count == 2, let m = Double(bits[0]), let sec = Double(bits[1]), m >= 0, sec >= 0, sec < 60 else { return nil }
-        return m * 60 + sec
+        let time = m * 60 + sec
+        return time.isFinite && time <= 31_536_000 ? time : nil
     }
     static func parse(_ content: String) -> [LyricLine] {
+        guard content.utf8.count <= 2_000_000 else { return [] }
         let lineRE = try! NSRegularExpression(pattern: #"\[(\d+:\d+(?:\.\d+)?)\]"#)
         let wordRE = try! NSRegularExpression(pattern: #"<(\d+:\d+(?:\.\d+)?)>"#)
         let offsetRE = try! NSRegularExpression(pattern: #"\[offset:([+-]?\d+)\]"#)
         let all = content as NSString
-        let offset = offsetRE.firstMatch(in: content, range: NSRange(location: 0, length: all.length)).flatMap { Double(all.substring(with: $0.range(at: 1))) }.map { $0 / 1000 } ?? 0
+        let rawOffset = offsetRE.firstMatch(in: content, range: NSRange(location: 0, length: all.length)).flatMap { Double(all.substring(with: $0.range(at: 1))) }.map { $0 / 1000 } ?? 0
+        let offset = rawOffset.isFinite && abs(rawOffset) <= 3600 ? rawOffset : 0
         var result: [LyricLine] = []
         for raw in content.components(separatedBy: .newlines) {
             let ns = raw as NSString

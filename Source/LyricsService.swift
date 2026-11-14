@@ -11,9 +11,10 @@ struct LyricsResult: Codable, Sendable {
     var fetchedAt: Date
     var hasContent: Bool { !lines.isEmpty || !plain.isEmpty || instrumental }
 }
-struct LyricsRecord: Codable, Sendable {
+struct LyricsRecord: Codable, Sendable, Identifiable {
     var trackName: String?; var artistName: String?; var albumName: String?; var duration: Double?
     var syncedLyrics: String?; var plainLyrics: String?; var instrumental: Bool?
+    var id: Int? = nil; var lyricsfile: String? = nil; var hasWordSync: Bool? = nil
 }
 struct PlainResponse: Decodable { var lyrics: String? }
 enum LyricsFailure: LocalizedError {
@@ -40,14 +41,13 @@ enum SongMatch {
             .split(separator: " ").joined(separator: " ")
     }
     static func mainArtist(_ value: String) -> String {
-        let components = value.components(separatedBy: CharacterSet(charactersIn: ",;&"))
-        let first = components.first ?? value
-        return first.replacingOccurrences(of: #"\s+(?:feat\.?|ft\.?|featuring)\s+.*$"#, with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: .whitespaces)
+        // Punctuation belongs to many genuine band names. Only explicit feature
+        // credits are safely removable without additional artist identity data.
+        value.replacingOccurrences(of: #"\s+(?:feat\.?|ft\.?|featuring)\s+.*$"#, with: "", options: [.regularExpression,.caseInsensitive]).trimmingCharacters(in:.whitespaces)
     }
-    static func artistMatches(_ a: String, _ b: String) -> Bool {
-        let left = normalize(a), right = normalize(b)
-        guard !left.isEmpty, !right.isEmpty else { return false }
-        return left == right || normalize(mainArtist(a)) == normalize(mainArtist(b))
+    static func artistMatches(_ a: String,_ b: String) -> Bool {
+        let left = normalize(mainArtist(a)), right = normalize(mainArtist(b))
+        return !left.isEmpty && left == right
     }
     static func score(_ record: LyricsRecord, for query: LyricQuery) -> Double? {
         guard normalize(cleanTitle(record.trackName ?? "")) == normalize(cleanTitle(query.title)), artistMatches(record.artistName ?? "", query.artist) else { return nil }
@@ -58,7 +58,7 @@ enum SongMatch {
             score -= delta
         }
         if normalize(record.albumName ?? "") == normalize(query.album) { score += 5 }
-        if !(record.syncedLyrics ?? "").isEmpty { score += 30 }
+        if !(record.syncedLyrics ?? "").isEmpty { score += 30 }; if record.hasWordSync == true { score += 50 }
         return score
     }
     static func best(_ records: [LyricsRecord], for query: LyricQuery) -> LyricsRecord? {
@@ -82,22 +82,36 @@ actor LyricsClient {
         if !items.isEmpty { components.queryItems = items }
         guard let url = components.url else { throw URLError(.badURL) }
         var request = URLRequest(url: url); request.timeoutInterval = 10
-        request.setValue("Auralis/1.1 (personal macOS music companion)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Auralis/2.0 (personal macOS music companion)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if http.statusCode == 429 {
-            let value = http.value(forHTTPHeaderField: "Retry-After") ?? "60"
-            let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(secondsFromGMT: 0); formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
-            let seconds = max(1, Double(value) ?? formatter.date(from: value).map { $0.timeIntervalSinceNow } ?? 60)
-            let until = Date().addingTimeInterval(seconds + Double.random(in: 0...min(10, seconds * 0.2)))
+            let until = Self.retryDate(http.value(forHTTPHeaderField:"Retry-After"))
             blockedUntil[host] = until; throw LyricsFailure.busy(until)
         }
         if http.statusCode >= 500 { throw LyricsFailure.service(host) }
         return (data, http.statusCode)
     }
-    private func result(_ record: LyricsRecord) -> LyricsResult {
-        LyricsResult(lines: LyricsParser.parse(record.syncedLyrics ?? ""), plain: Self.cleanPlain(record.plainLyrics ?? ""), source: "LRCLIB", instrumental: record.instrumental == true, fetchedAt: Date())
+    static func convert(_ record: LyricsRecord) -> LyricsResult {
+        let structured = record.lyricsfile.flatMap { LyricsfileReader.read($0) }
+        let lrc = LyricsParser.parse(record.syncedLyrics ?? "")
+        return LyricsResult(lines:structured?.lines.isEmpty == false ? structured!.lines : lrc,
+                            plain:cleanPlain((record.plainLyrics ?? "").isEmpty ? structured?.plain ?? "" : record.plainLyrics!),source:"LRCLIB",
+                            instrumental:record.instrumental == true || structured?.instrumental == true,fetchedAt:Date())
+    }
+    static func retryDate(_ header: String?,now: Date = Date()) -> Date {
+        let value = header ?? "60"
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier:"en_US_POSIX"); formatter.timeZone = TimeZone(secondsFromGMT:0); formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        let seconds = max(1,Double(value) ?? formatter.date(from:value).map{$0.timeIntervalSince(now)} ?? 60)
+        return now.addingTimeInterval(seconds + 1)
+    }
+    func search(_ query: LyricQuery) async throws -> [LyricsRecord] {
+        let (data,code) = try await get("lrclib.net",path:"/api/search",items:[.init(name:"track_name",value:SongMatch.cleanTitle(query.title)),.init(name:"artist_name",value:query.artist)])
+        guard code == 200 else { throw LyricsFailure.unavailable }
+        return Array(try JSONDecoder().decode([LyricsRecord].self,from:data).sorted { (a,b) in
+            (SongMatch.score(a,for:query) ?? -1000) > (SongMatch.score(b,for:query) ?? -1000)
+        }.prefix(30))
     }
     static func cleanPlain(_ input: String) -> String {
         var text = input.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,6 +120,7 @@ actor LyricsClient {
     }
     func fetch(_ query: LyricQuery) async throws -> LyricsResult {
         var fallback: LyricsResult?
+        var timedFallback: LyricsResult?
         var lastError: Error = LyricsFailure.unavailable
         let title = SongMatch.cleanTitle(query.title)
         let artist = SongMatch.mainArtist(query.artist)
@@ -130,8 +145,9 @@ actor LyricsClient {
                     record = SongMatch.score(candidate, for: query) == nil ? nil : candidate
                 }
                 guard let record else { continue }
-                let lyrics = result(record)
-                if !lyrics.lines.isEmpty || lyrics.instrumental { return lyrics }
+                let lyrics = Self.convert(record)
+                if lyrics.instrumental || lyrics.lines.contains(where:{!$0.words.isEmpty}) { return lyrics }
+                if !lyrics.lines.isEmpty { timedFallback = lyrics }
                 if !lyrics.plain.isEmpty { fallback = lyrics }
             } catch {
                 if Task.isCancelled { throw CancellationError() }
@@ -140,6 +156,7 @@ actor LyricsClient {
                 if error is URLError || (error as? LyricsFailure).map({ if case .busy = $0 { return true }; return false }) == true { break }
             }
         }
+        if let timedFallback { return timedFallback }
         if let fallback { return fallback }
         do {
             // URLComponents.path escapes artist/title safely, including non-Latin scripts and punctuation.
@@ -163,12 +180,12 @@ actor LyricsClient {
         if let blocked = blockedUntil[host], blocked > Date() { throw LyricsFailure.busy(blocked) }
         try Task.checkCancellation()
         var request = URLRequest(url: url); request.timeoutInterval = 12
-        request.setValue("Auralis/1.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("Auralis/2.0", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if response.statusCode == 429 {
-            let until = Date().addingTimeInterval(max(60, Double(response.value(forHTTPHeaderField: "Retry-After") ?? "60") ?? 60) + 2)
+            let until = Self.retryDate(response.value(forHTTPHeaderField:"Retry-After"))
             blockedUntil[host] = until; throw LyricsFailure.busy(until)
         }
         return (data, response.statusCode)

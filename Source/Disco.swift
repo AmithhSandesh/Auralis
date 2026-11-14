@@ -13,6 +13,8 @@ struct DiscoRibbon: View {
     var brightness: Double
     var audioLevel: Double
     var audioActive: Bool
+    var cornerRadius = 16.0
+    var notch = CGSize.zero
     var compact: Bool
 
     var body: some View {
@@ -24,7 +26,7 @@ struct DiscoRibbon: View {
             let inset = max(1, thickness * 0.52)
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
             guard rect.width > 0, rect.height > 0 else { return }
-            let perimeter = Path(roundedRect: rect, cornerRadius: compact ? 18 : 14)
+            let perimeter = ScreenEdge(radius:compact ? 18 : cornerRadius,notch:notch).path(in:rect)
             let count = 96
             var pieces: [(Path, Color)] = []
             for i in 0..<count {

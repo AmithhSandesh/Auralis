@@ -4,66 +4,77 @@ import AppKit
 struct AmbientView: View {
     @ObservedObject var studio: Studio
     var preview = false
+    var displayID = ""
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !studio.enabled || studio.locked)) { timeline in
+            TimelineView(.animation(minimumInterval: studio.animationInterval, paused: !studio.needsFrames)) { timeline in
                 let time = timeline.date.timeIntervalSinceReferenceDate
-                let live = studio.audioActive && studio.motion == "Music" ? studio.level : 0
-                let flow = studio.motion == "Flow" || (studio.motion == "Music" && !studio.audioActive) ? (sin(time * 1.6) + 1) * 0.08 : 0
-                let power = studio.brightness * (studio.motion == "Music" && studio.audioActive ? 0.68 + live * 0.32 : 0.84 + flow)
+                let live = studio.audioActive && studio.effectiveMotion == "Music" ? studio.level : 0
+                let flow = studio.effectiveMotion == "Flow" || (studio.effectiveMotion == "Music" && !studio.audioActive) ? (sin(time * 1.6) + 1) * 0.08 : 0
+                let power = studio.brightness * (studio.effectiveMotion == "Music" && studio.audioActive ? 0.68 + live * 0.32 : 0.84 + flow)
                 let border = preview ? max(2, studio.thickness * 0.65) : studio.thickness
                 let blur = preview ? studio.glow * 0.48 : studio.glow
-                let angle = studio.motion == "Still" ? 0 : sin(time * 0.12) * 0.3
+                let angle = studio.effectiveMotion == "Still" ? 0 : sin(time * 0.12) * 0.3
                 let gradient = LinearGradient(colors: [studio.colorA, studio.colorB, studio.colorA], startPoint: UnitPoint(x: 0.1 + angle, y: 0), endPoint: UnitPoint(x: 0.9 - angle, y: 1))
                 ZStack {
-                    if studio.lights && studio.motion == "Disco" {
-                        DiscoRibbon(first: studio.colorA, second: studio.colorB, time: time, speed: studio.discoSpeed, thickness: border, glow: blur, brightness: studio.brightness, audioLevel: studio.level, audioActive: studio.audioActive, compact: preview)
-                    } else if studio.lights {
+                    Group {
+                    if studio.layerEnabled("lights",on:displayID) && studio.effectiveMotion == "Disco" {
+                        DiscoRibbon(first: studio.colorA, second: studio.colorB, time: time, speed: studio.discoSpeed, thickness: border, glow: blur, brightness: studio.brightness, audioLevel: studio.level, audioActive: studio.audioActive, cornerRadius:studio.cornerRadius, notch:preview ? .zero : ScreenEdge.notch(on:displayID), compact: preview)
+                    } else if studio.layerEnabled("lights",on:displayID) {
                         // Bright core + near bloom + broad halo, composed on the GPU.
                         // Keep a visible light floor even during quiet passages.
-                        RoundedRectangle(cornerRadius: preview ? 20 : 12)
+                        ScreenEdge(radius:preview ? 20 : studio.cornerRadius,notch:preview ? .zero : ScreenEdge.notch(on:displayID))
                             .strokeBorder(gradient, lineWidth: border + blur * 1.15)
                             .blur(radius: max(1, blur * 0.58)).opacity(power * 0.8)
-                        RoundedRectangle(cornerRadius: preview ? 20 : 12)
+                        ScreenEdge(radius:preview ? 20 : studio.cornerRadius,notch:preview ? .zero : ScreenEdge.notch(on:displayID))
                             .strokeBorder(gradient, lineWidth: border * 2.4)
                             .blur(radius: max(1, blur * 0.17)).opacity(power)
                             .blendMode(.plusLighter)
-                        RoundedRectangle(cornerRadius: preview ? 20 : 12)
+                        ScreenEdge(radius:preview ? 20 : studio.cornerRadius,notch:preview ? .zero : ScreenEdge.notch(on:displayID))
                             .strokeBorder(gradient, lineWidth: border).opacity(power)
-                        RoundedRectangle(cornerRadius: preview ? 20 : 12)
+                        ScreenEdge(radius:preview ? 20 : studio.cornerRadius,notch:preview ? .zero : ScreenEdge.notch(on:displayID))
                             .strokeBorder(.white.opacity(0.7), lineWidth: max(0.7, border * 0.16))
                             .blur(radius: 0.4).opacity(power * 0.8)
                             .blendMode(.plusLighter)
                     }
-                    if studio.lyrics && !studio.track.app.isEmpty, let index = studio.activeIndex, studio.lines.indices.contains(index), !studio.lines[index].text.isEmpty {
+                    }.padding(preview ? studio.horizontalMargin * 0.4 : studio.horizontalMargin).drawingGroup()
+                    if studio.layerEnabled("lyrics",on:displayID) && !studio.track.app.isEmpty, let index = studio.activeIndex, studio.lines.indices.contains(index), !studio.lines[index].text.isEmpty {
                         LyricsStage(studio: studio, index: index, width: preview ? min(geo.size.width, geo.size.height * 1.05) : geo.size.width, lines: studio.lines)
-                            .position(x: geo.size.width / 2, y: geo.size.height * (preview ? min(studio.vertical, 0.45) : studio.vertical))
+                            .gesture(DragGesture(coordinateSpace:.named("overlay")).onChanged { value in if studio.editLayout && !preview { studio.moveLyrics(to:value.location,in:geo.size,on:displayID) } },including:studio.editLayout ? .all : .none)
+                            .position(x: geo.size.width * (preview ? 0.5 : studio.location(on:displayID).0), y: geo.size.height * (preview ? min(studio.vertical, 0.45) : studio.location(on:displayID).1))
                     }
-                    if studio.lyrics && !studio.track.app.isEmpty && studio.lines.isEmpty {
+                    if studio.layerEnabled("lyrics",on:displayID) && !studio.track.app.isEmpty && studio.lines.isEmpty {
                         if !studio.plainLyrics.isEmpty {
                             PlainLyricsStage(studio: studio, width: preview ? min(geo.size.width, geo.size.height * 1.9) : geo.size.width, compact: preview)
-                                .position(x: geo.size.width / 2, y: geo.size.height * (preview ? 0.43 : studio.vertical))
-                        } else {
+                                .gesture(DragGesture(coordinateSpace:.named("overlay")).onChanged { value in if studio.editLayout && !preview { studio.moveLyrics(to:value.location,in:geo.size,on:displayID) } },including:studio.editLayout ? .all : .none)
+                                .position(x: geo.size.width * (preview ? 0.5 : studio.location(on:displayID).0), y: geo.size.height * (preview ? 0.43 : studio.location(on:displayID).1))
+                        } else if preview || Date().timeIntervalSince(studio.trackChangedAt) < 6 {
                             LyricNotice(studio: studio, compact: preview)
                                 .frame(width: geo.size.width * 0.68)
                                 .position(x: geo.size.width / 2, y: geo.size.height * 0.5)
                         }
-                    } else if studio.lyrics && !studio.lines.isEmpty && studio.activeIndex == nil {
+                    } else if studio.layerEnabled("lyrics",on:displayID) && !studio.lines.isEmpty && studio.activeIndex == nil && studio.position + studio.lyricOffset < (studio.lines.first?.time ?? 0) {
                         Text("Lyrics begin in \(Int(max(1, (studio.lines.first?.time ?? 0) - studio.position - studio.lyricOffset)))s")
                             .font(.system(size: preview ? 11 : 16, weight: .medium))
                             .foregroundStyle(.white.opacity(0.8))
                             .position(x: geo.size.width / 2, y: geo.size.height * 0.5)
                     }
-                    if studio.card && !studio.track.app.isEmpty {
+                    if studio.layerEnabled("card",on:displayID) && (preview || !studio.interactiveCard) && !studio.track.app.isEmpty {
                         NowPlaying(studio: studio, compact: preview)
                             .frame(maxWidth: min(380, geo.size.width * 0.7))
                             .position(x: geo.size.width / 2, y: geo.size.height - (preview ? 48 : 95))
                     }
                 }
-                .drawingGroup()
-                .opacity(studio.enabled ? 1 : 0)
+                .coordinateSpace(name:"overlay")
+                .overlay(alignment:.top) {
+                    if studio.editLayout && !preview {
+                        HStack { Text("Drag lyrics to position them").font(.system(size:13,weight:.semibold)); Button("Done") { studio.editLayout = false } }
+                            .padding(12).background(.regularMaterial,in:Capsule()).padding(.top,45)
+                    }
+                }
+                .opacity(studio.shouldShow ? 1 : 0)
             }
-        }.allowsHitTesting(false)
+        }.allowsHitTesting(studio.editLayout && !preview).accessibilityHidden(!preview)
     }
 }
 struct LyricNotice: View {
@@ -116,7 +127,7 @@ struct LyricsStage: View {
     var body: some View {
         Group {
         if !lines[index].words.isEmpty {
-            WordStage(studio: studio, width: width, words: lines.flatMap(\.words))
+            WordStage(studio: studio, width: width, words: lines[index].words, fallback: lines[index].text)
         } else {
         VStack(spacing: textSize * 0.5) {
             ForEach((-2...2).filter { lines.indices.contains(index + $0) }, id: \.self) { relative in
@@ -134,20 +145,20 @@ struct LyricsStage: View {
                 .minimumScaleFactor(0.65)
                 .frame(maxWidth: width * 0.78)
                 .scaleEffect(isLens ? (relative == 0 ? 1.1 : 1 - Double(abs(relative)) * 0.14) : 1)
-                .rotation3DEffect(.degrees(studio.style == "Ship" ? Double(relative) * -10 : isLens ? Double(relative) * 14 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+                .rotation3DEffect(.degrees(studio.effectiveMotion == "Still" && studio.reduceMotion ? 0 : studio.style == "Ship" ? Double(relative) * -10 : isLens ? Double(relative) * 14 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
                 .blur(radius: isLens && abs(relative) == 2 ? 1 : 0)
                 .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
                 .id(index + relative)
             }
         }
-        .animation(.easeInOut(duration: 0.32), value: index)
+        .animation(studio.respectReduceMotion && studio.reduceMotion ? nil : .easeInOut(duration:0.32),value:index)
         }
         }
     }
     func highlighted(_ line: LyricLine) -> AttributedString {
         var result = AttributedString("")
         for (i, word) in line.words.enumerated() {
-            var text = AttributedString((i == 0 ? "" : " ") + word.text)
+            var text = AttributedString((word.exactSpacing == true || i == 0 ? "" : " ") + word.text)
             text.foregroundColor = word.time <= studio.position + studio.lyricOffset ? NSColor(studio.highlight) : NSColor(studio.lyricColor).withAlphaComponent(0.4)
             result.append(text)
         }
@@ -158,7 +169,8 @@ struct WordStage: View {
     @ObservedObject var studio: Studio
     var width: CGFloat
     var words: [LyricWord]
-    var current: Int? { words.lastIndex { $0.time <= studio.position + studio.lyricOffset } }
+    var fallback = ""
+    var current: Int? { words.lastIndex { $0.time <= studio.position + studio.lyricOffset && ($0.end.map { studio.position + studio.lyricOffset < $0 } ?? true) } }
     var size: CGFloat { min(studio.fontSize * 1.8, width / 9) }
     var lens: Bool { studio.style.contains("Fisheye") }
     var visual: Bool { studio.style.contains("Visual") }
@@ -168,7 +180,7 @@ struct WordStage: View {
                 ForEach((-2...2).filter { words.indices.contains(current + $0) }, id: \.self) { relative in
                     let word = words[current + relative]
                     HStack(spacing: size * 0.2) {
-                        Text(word.text)
+                        Text(word.text.trimmingCharacters(in:.whitespaces))
                             .font(.system(size: size, weight: .bold, design: .rounded))
                             .foregroundStyle(relative == 0 ? studio.highlight : studio.lyricColor.opacity(abs(relative) == 1 ? 0.58 : 0.28))
                             .padding(.horizontal, relative == 0 ? 10 : 0)
@@ -181,7 +193,7 @@ struct WordStage: View {
                     .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
                 }
             }
-        }
+        } else { Text(fallback).font(.system(size:size * 0.6,weight:.medium,design:.rounded)).foregroundStyle(studio.lyricColor.opacity(0.6)).multilineTextAlignment(.center) }
     }
     func icon(_ word: String) -> String {
         let text = word.lowercased()
@@ -217,7 +229,7 @@ struct NowPlaying: View {
 struct StudioView: View {
     @ObservedObject var studio = Studio.shared
     var tab: String { studio.selectedTab }
-    let tabs: [(String, String)] = [("Lighting", "light.beacon.max"), ("Lyrics", "text.alignleft"), ("Playback", "play.circle"), ("About", "info.circle")]
+    let tabs: [(String, String)] = [("Setup","checkmark.shield"),("Lighting", "light.beacon.max"), ("Lyrics", "text.alignleft"), ("Playback", "play.circle"),("Settings","gearshape"), ("About", "info.circle")]
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
@@ -242,13 +254,15 @@ struct StudioView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(tab == "Lighting" ? "Set the atmosphere." : tab == "Lyrics" ? "Every word, in its moment." : tab == "Playback" ? "Follow your music." : "One app. Your atmosphere.").font(.system(size: 26, weight: .semibold, design: .rounded))
-                            Text(tab == "Lighting" ? "A little color changes everything." : tab == "Lyrics" ? "Real timestamps. A style that feels like you." : tab == "Playback" ? "Spotify and Apple Music, together in one place." : "An independent music companion for your Mac.").font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text(tabHeading).font(.system(size: 26, weight: .semibold, design: .rounded))
+                            Text(tabSubtitle).font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Toggle("Active", isOn: $studio.enabled).toggleStyle(.switch).labelsHidden().help("Enable or pause all desktop visuals")
                     }
-                    if tab != "About" { preview }
+                    if ["Lighting","Lyrics","Playback"].contains(tab) { preview }
+                    if tab == "Setup" { setupControls }
+                    if tab == "Settings" { settingsControls }
                     if tab == "Lighting" { lightingControls }
                     if tab == "Lyrics" { lyricControls }
                     if tab == "Playback" { playbackControls }
@@ -290,6 +304,7 @@ struct StudioView: View {
     }
     var lightingControls: some View {
         VStack(spacing: 16) {
+            scenesControls
             panel("Ambient lighting") {
                 Toggle("Edge lighting", isOn: $studio.lights).toggleStyle(.switch)
                 Picker("Animation", selection: $studio.motion) { Text("Still").tag("Still"); Text("Flow").tag("Flow"); Text("Music").tag("Music"); Text("Disco").tag("Disco") }.pickerStyle(.segmented)
@@ -308,13 +323,17 @@ struct StudioView: View {
             }
             panel("Your palette") {
                 Toggle("Follow album artwork", isOn: $studio.autoColor).toggleStyle(.switch)
+                Picker("Artwork colors",selection:$studio.paletteStyle) { Text("Accurate").tag("Accurate"); Text("Vivid").tag("Vivid") }.pickerStyle(.segmented)
                 HStack { ColorPicker("Primary", selection: $studio.primary, supportsOpacity: false); Spacer(minLength: 40); ColorPicker("Secondary", selection: $studio.secondary, supportsOpacity: false) }.font(.system(size: 12))
                 Text(studio.autoColor ? "Artwork hues are boosted to full brightness and rich saturation; your palette is used when artwork is unavailable." : "Your two colors stay in control.").font(.system(size: 10)).foregroundStyle(.secondary)
             }
-            panel("Beat response") {
-                HStack { VStack(alignment: .leading, spacing: 5) { Text(studio.audioStatus).font(.system(size: 11)); Text("Optional system audio permission. Audio is measured live and never saved.").font(.system(size: 10)).foregroundStyle(.secondary) }; Spacer(); Button(studio.audioActive ? "Stop audio" : "Enable audio") { studio.toggleAudio() }.disabled(studio.audioBusy) }
-                if studio.audioActive { ProgressView(value: studio.level).tint(studio.colorB) }
-                if studio.motion == "Music" && !studio.audioActive { Text("Enable audio for real music response. Until then, the vivid glow flows gently.").font(.system(size: 10)).foregroundStyle(.orange) }
+            panel("Audio response") {
+                Picker("Audio source",selection:$studio.audioSource) { Text("Music player only").tag("Music player"); Text("All system audio").tag("System audio") }
+                Picker("Response",selection:$studio.audioResponse) { Text("Loudness").tag("Loudness"); Text("Bass energy").tag("Bass") }.pickerStyle(.segmented)
+                HStack { Text("Sensitivity").font(.system(size:12)); Slider(value:$studio.sensitivity,in:0.2...3).tint(studio.colorB) }
+                HStack { VStack(alignment: .leading, spacing: 5) { Text(studio.audioStatus).font(.system(size: 11)); Text("Optional system audio permission. Audio is measured live and never saved.").font(.system(size: 10)).foregroundStyle(.secondary) }; Spacer(); Button(studio.audioRequested ? "Disable audio" : "Enable audio") { studio.toggleAudio() }.disabled(studio.audioBusy) }
+                if studio.audioActive { AudioLevelView() }
+                if studio.effectiveMotion == "Music" && !studio.audioActive { Text("Enable audio for real music response. Until then, the vivid glow flows gently.").font(.system(size: 10)).foregroundStyle(.orange) }
             }
             displayControls
         }
@@ -331,10 +350,10 @@ struct StudioView: View {
             }
             panel("Timing & source") {
                 HStack { Text(studio.lyricStatus).font(.system(size: 12)).textSelection(.enabled); if studio.lyricsLoading { ProgressView().controlSize(.small) } }
-                HStack { Text("Timing adjustment").font(.system(size: 12)); Spacer(); Button("−0.1s") { studio.lyricOffset = max(-10, studio.lyricOffset - 0.1) }; Text(String(format: "%+.1fs", studio.lyricOffset)).monospacedDigit().frame(width: 55); Button("+0.1s") { studio.lyricOffset = min(10, studio.lyricOffset + 0.1) }; Button("Reset") { studio.lyricOffset = 0 } }.font(.system(size: 11))
+                HStack { Text("This song’s timing").font(.system(size: 12)); Spacer(); Button("−0.1s") { studio.lyricOffset = max(-10, studio.lyricOffset - 0.1) }; Text(String(format: "%+.1fs", studio.lyricOffset)).monospacedDigit().frame(width: 55); Button("+0.1s") { studio.lyricOffset = min(10, studio.lyricOffset + 0.1) }; Button("Reset") { studio.lyricOffset = 0 } }.font(.system(size: 11))
                 if !studio.plainLyrics.isEmpty {
                     Toggle("Auto-page untimed lyrics (reading mode)", isOn: $studio.autoReadPlain).toggleStyle(.switch)
-                    Text("Untimed pages advance every 12 seconds of playback for reading; they do not follow the singer. Use the reader below for the full lyrics.").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("Optional reading pages spread across the track duration. This is not vocal synchronization. Use manual pages or the full reader for untimed lyrics.").font(.system(size: 10)).foregroundStyle(.secondary)
                     HStack {
                         Button("Previous page") { let previous = studio.readingPage - 1; studio.autoReadPlain = false; studio.plainPage = max(0, previous) }
                         Text("\(studio.readingPage + 1) / \(max(1, studio.plainPages.count))").font(.system(size: 11)).monospacedDigit()
@@ -343,9 +362,16 @@ struct StudioView: View {
                     ScrollView { Text(studio.plainLyrics).font(.system(size: 14)).lineSpacing(6).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(12) }
                         .frame(height: 210).background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
                 }
-                HStack { Button("Import .lrc…", systemImage: "square.and.arrow.down") { studio.importLyrics() }; Button("Retry lookup", systemImage: "arrow.clockwise") { studio.loadLyrics(force: true) }.disabled(studio.demo || studio.track.app.isEmpty) }
+                HStack { Button("Import lyrics…", systemImage: "square.and.arrow.down") { studio.importLyrics() }; Button("Retry lookup", systemImage: "arrow.clockwise") { studio.loadLyrics(force: true) }.disabled(studio.demo || studio.track.app.isEmpty) }
                 Text("Automatic online lyrics: LRCLIB exact match → broader search → lyrics.ovh fallback. Song metadata is sent to these sources. Untimed results appear in reading mode; no timing is invented. Positive adjustment advances timed lyrics.").font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            if !studio.lines.isEmpty {
+                panel("Full lyric reader") {
+                    ScrollView { Text(studio.lines.map(\.text).joined(separator:"\n")).font(.system(size:14)).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10) }
+                        .frame(height:190).accessibilityLabel("Full lyric reader")
+                }
+            }
+            searchControls
             panel("Visibility") {
                 Text("Lyrics appear above your unlocked desktop and apps. This build does not display over the secure macOS lock screen.").font(.system(size: 11)).foregroundStyle(.secondary)
                 Toggle("Keep display awake during playback", isOn: $studio.keepAwake).toggleStyle(.switch)
@@ -368,24 +394,16 @@ struct StudioView: View {
             displayControls
         }
     }
-    var displayControls: some View {
-        panel("Display") {
-            Picker("Show visuals on", selection: $studio.display) {
-                Text("All displays").tag("All displays")
-                ForEach(NSScreen.screens, id: \.localizedName) { Text($0.localizedName).tag($0.localizedName) }
-            }
-            Text("The overlay ignores clicks so you can keep using your apps. Pause it from the waveform icon in the menu bar.").font(.system(size: 10)).foregroundStyle(.secondary)
-        }
-    }
+    var displayControls: some View { displayControlsV2 }
     var about: some View {
         VStack(spacing: 16) {
-            panel("Auralis 1.2 · Personal edition") {
+            panel("Auralis 2.0 · Personal edition") {
                 Text("Music, made visible.").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(LinearGradient(colors: [.purple, .cyan], startPoint: .leading, endPoint: .trailing))
                 Text("Ambient edge lighting, artwork colors, synchronized lyrics and a floating player — in one native Mac app.").font(.system(size: 13)).lineSpacing(4)
                 Text("Original software inspired by the publicly described features of Lumn and Verci. Not affiliated with either developer. No copied binaries, artwork, license checks or private services.").font(.system(size: 11)).foregroundStyle(.secondary)
             }
             panel("What to expect") {
-                Text("• No subscription, activation or account.\n• Supports Apple silicon Macs with macOS 14 or later.\n• Spotify and Music use macOS Automation.\n• Audio-reactive glow uses ScreenCaptureKit with your permission.\n• Automatic LRCLIB search with lyrics.ovh fallback; saved lyrics work offline.\n• Real word timing requires an enhanced LRC file.\n• Curved lyrics approximate a fisheye effect; no Metal lens shader.\n• Secure lock-screen overlays are not supported.").font(.system(size: 12)).lineSpacing(7)
+                Text("• No subscription, activation or account.\n• Supports Apple silicon Macs with macOS 14 or later.\n• Spotify and Music use macOS Automation.\n• Audio-reactive glow uses ScreenCaptureKit with your permission.\n• Automatic LRCLIB search with lyrics.ovh fallback; saved lyrics work offline.\n• Real word timing is used from online Lyricsfile data or enhanced imports when available.\n• Curved lyrics approximate a fisheye effect; no Metal lens shader.\n• Secure lock-screen overlays are not supported.").font(.system(size: 12)).lineSpacing(7)
             }
             panel("Privacy") {
                 Text("No telemetry. No microphone. No audio recording. Album artwork is retrieved from the URL provided by Spotify or locally from Music. Lyric lookups send track metadata to LRCLIB and, when needed, lyrics.ovh. Preferences and lyrics stay in your Mac user account. Audio capture receives only audio buffers; no screen images are processed or saved.").font(.system(size: 11)).foregroundStyle(.secondary).lineSpacing(4)
